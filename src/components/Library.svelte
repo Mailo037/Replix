@@ -15,7 +15,7 @@
   import TagEditor from "./TagEditor.svelte";
   import { chooseAndImport } from "../lib/importing";
   import { t, tParts } from "../lib/i18n.svelte";
-  import { isWindows } from "../lib/platform";
+  import { isMac, isWindows } from "../lib/platform";
 
   let { filter, game, tag = null }: { filter: Filter; game: string | null; tag?: string | null } = $props();
   let query = $state("");
@@ -27,7 +27,7 @@
   let anchor: string | null = null;
 
   const titles = $derived<Record<Filter, string>>({
-    all: t("All clips"),
+    all: t("Library"),
     clips: t("Clips"),
     screenshots: t("Screenshots"),
     sessions: t("Sessions"),
@@ -276,6 +276,11 @@
     await recycle(ids, count === 1 ? (picked[0]?.title ?? t("{n} items", { n: count })) : t("{n} items", { n: count }));
   }
 
+  function clearSearch() {
+    query = "";
+    search?.focus();
+  }
+
   let search = $state<HTMLInputElement>();
 
   function onKey(e: KeyboardEvent) {
@@ -311,40 +316,49 @@
 <svelte:window onkeydown={onKey} />
 
 <section class="library">
-  <header>
+  <header class:selecting>
     {#if selecting}
       <h1>{selected.length ? t("{n} selected", { n: selected.length }) : t("Select clips")}</h1>
       <span class="meta">{selected.length ? size(pickedSize) : t("Click to pick, Shift for a range")}</span>
       <div class="tools">
-        {#if picked.length}
-          <div class="actions" role="toolbar" aria-label={t("Selected clips")}>
-            <button type="button" onclick={copyPicked}><Icon name="copy" size={16} />{t("Copy")}</button>
-            <button type="button" onclick={favoritePicked}><Icon name="star" size={16} />{t("Favorite")}</button>
-            <button type="button" aria-haspopup="dialog" onclick={(e) => (tagging = e.currentTarget.getBoundingClientRect())}>
-              <Icon name="tag" size={16} />{t("Tag")}
-            </button>
-            {#if combinable.length >= 2 && !combining}
-              <button type="button" use:tip={t("Join them into one clip, oldest first")} onclick={combinePicked}>
-                <Icon name="combine" size={16} />{t("Combine")}
-              </button>
-            {/if}
-            <button type="button" class="danger" onclick={deletePicked}><Icon name="trash" size={16} />{isWindows ? t("Recycle bin") : t("Trash")}</button>
-          </div>
-        {/if}
         <button type="button" class="btn ghost small" onclick={() => (selected = visible.map((i) => i.id))}>{t("Select all")}</button>
-        <button type="button" class="btn small" onclick={stopSelecting}>{t("Done")}</button>
+        <button type="button" class="btn primary small" onclick={stopSelecting}>{t("Done")}</button>
       </div>
-    {:else}
-      <h1>{tag !== null ? `#${tag}` : game === null ? titles[filter] : gameLabel(game)}</h1>
-      {#if visible.length}
-        <span class="chip mono">{t("{n} clips", { n: visible.length })}</span>
-        <span class="chip mono">{size(totalSize)}</span>
+      {#if picked.length}
+        <div class="actions" role="toolbar" aria-label={t("Selected clips")}>
+          <button type="button" onclick={copyPicked}><Icon name="copy" size={16} />{t("Copy")}</button>
+          <button type="button" onclick={favoritePicked}><Icon name="star" size={16} />{t("Favorite")}</button>
+          <button type="button" aria-haspopup="dialog" onclick={(e) => (tagging = e.currentTarget.getBoundingClientRect())}>
+            <Icon name="tag" size={16} />{t("Tag")}
+          </button>
+          {#if combinable.length >= 2 && !combining}
+            <button type="button" use:tip={t("Join them into one clip, oldest first")} onclick={combinePicked}>
+              <Icon name="combine" size={16} />{t("Combine")}
+            </button>
+          {/if}
+          <button type="button" class="danger" onclick={deletePicked}><Icon name="trash" size={16} />{isWindows ? t("Recycle bin") : t("Trash")}</button>
+        </div>
       {/if}
-      <div class="tools">
-        {#if combining}
-          <span class="chip mono" role="status">{t("Combining {n} clips… {percent}%", { n: combining.count, percent: Math.round(combining.progress * 100) })}</span>
-          <button type="button" class="btn ghost small" onclick={() => combining && api.cancelExport(combining.ticket)}>{t("Cancel")}</button>
+    {:else}
+      <div class="summary">
+        <h1>{tag !== null ? `#${tag}` : game === null ? titles[filter] : gameLabel(game)}</h1>
+        {#if visible.length}
+          <span class="meta">{filter === "clips" ? t("{n} clips", { n: visible.length }) : t("{n} items", { n: visible.length })} · {size(totalSize)}</span>
         {/if}
+      </div>
+      <div class="tools">
+        <div class="search">
+          <label class="field">
+            <Icon name="search" size={16} />
+            <input type="search" placeholder={t("Search clips")} aria-label={t("Search clips")} spellcheck="false" bind:value={query} bind:this={search} />
+            {#if !query}<kbd class="search-key mono" aria-hidden="true">{isMac ? "⌘F" : "Ctrl+F"}</kbd>{/if}
+          </label>
+          {#if query}
+            <button type="button" class="clear" aria-label={t("Clear search")} onclick={clearSearch}>
+              <Icon name="close" size={14} />
+            </button>
+          {/if}
+        </div>
         <button
           type="button"
           class="icon-btn"
@@ -354,34 +368,42 @@
         >
           <Icon name="import" />
         </button>
-        {#if visible.length}
-          <button type="button" class="btn" use:tip={t("Select · Ctrl+E")} onclick={() => (selecting = true)}>{t("Select")}</button>
+        {#if store.items.length}
+          <button type="button" class="btn" disabled={!visible.length} use:tip={isMac ? t("Select") + " · ⌘E" : t("Select · Ctrl+E")} onclick={() => (selecting = true)}><Icon name="check" size={16} />{t("Select")}</button>
         {/if}
-        <label class="search">
-          <Icon name="search" size={16} />
-          <input type="search" placeholder={t("Search clips")} aria-label={t("Search clips")} spellcheck="false" bind:value={query} bind:this={search} />
-          {#if !query}<kbd class="search-key mono" aria-hidden="true">Ctrl+F</kbd>{/if}
-          {#if query}
-            <button type="button" class="clear" aria-label={t("Clear search")} onclick={() => (query = "")}>
-              <Icon name="close" size={14} />
-            </button>
-          {/if}
-        </label>
       </div>
     {/if}
   </header>
+  {#if combining}
+    <div class="progress">
+      <span class="chip mono" role="status">{t("Combining {n} clips… {percent}%", { n: combining.count, percent: Math.round(combining.progress * 100) })}</span>
+      <button type="button" class="btn ghost small" onclick={() => combining && api.cancelExport(combining.ticket)}>{t("Cancel")}</button>
+    </div>
+  {/if}
 
   <div class="scroll body" bind:this={body} style:--cols={cols} style:--row="{rowHeight}px">
     {#if store.loaded && visible.length === 0 && waiting.length === 0 && !live}
       <div class="empty">
         <span class="empty-mark"><Mark size={64} /></span>
-        {#if store.items.length === 0}
-          <h2>{t("No clips yet")}</h2>
-          <p>{#each tParts("Play something and press {key} to keep the last {n} seconds.", { n: store.settings?.bufferSeconds ?? 30 }) as part}{#if part === "{key}"}<kbd>{clipKey}</kbd>{:else}{part}{/if}{/each}</p>
-          <button type="button" class="btn small" onclick={chooseAndImport}><Icon name="import" size={16} />{t("Import videos")}</button>
-        {:else if query}
+        {#if query}
           <h2>{t("Nothing matches “{query}”", { query })}</h2>
           <p>{t("Try a game name or part of a title.")}</p>
+          <button type="button" class="btn small" onclick={clearSearch}>{t("Clear search")}</button>
+        {:else if filter === "screenshots" || filter === "sessions"}
+          {@const screenshot = filter === "screenshots"}
+          {@const key = screenshot ? store.settings?.hotkeys.screenshot : store.settings?.hotkeys.session}
+          <h2>{t("Nothing here yet")}</h2>
+          <p>{screenshot ? t("Take screenshot") : t("Start or stop session")} <kbd>{key || t("Not set")}</kbd></p>
+        {:else if filter === "clips" || (filter === "all" && store.items.length === 0)}
+          <h2>{t("No clips yet")}</h2>
+          {#if store.status.state === "off"}
+            <p>{t("Turn recording on to keep clips")}</p>
+          {:else if !clipKey}
+            <p>{t("Save clip")} <kbd>{t("Not set")}</kbd></p>
+          {:else}
+            <p>{#each tParts("Play something and press {key} to keep the last {n} seconds.", { n: store.settings?.bufferSeconds ?? 30 }) as part}{#if part === "{key}"}<kbd>{clipKey}</kbd>{:else}{part}{/if}{/each}</p>
+          {/if}
+          <button type="button" class="btn small" onclick={chooseAndImport}><Icon name="import" size={16} />{t("Import videos and pictures")}</button>
         {:else}
           <h2>{t("Nothing here yet")}</h2>
           <p>
@@ -454,18 +476,53 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 48px;
-    padding: 0 12px 10px;
+    flex: none;
+    min-height: 66px;
+    padding: 2px 12px 12px;
+  }
+  .summary {
+    min-width: 0;
+    display: grid;
+    gap: 4px;
+  }
+  .summary h1 {
+    line-height: 1.15;
+  }
+  .summary .meta {
+    font-variant-numeric: tabular-nums;
+    color: var(--ghost);
+    font-size: 12.5px;
+  }
+  .selecting, .actions {
+    flex-wrap: wrap;
+  }
+  .selecting .tools {
+    flex: none;
+  }
+  .progress {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 12px;
+  }
+  .tools .icon-btn {
+    width: 38px;
+    height: 38px;
+    flex: none;
+  }
+  .tools .btn:not(.small) {
+    height: 38px;
+    padding: 0 16px;
   }
   .chip {
     padding: 3px 10px;
-    border-radius: 999px;
+    border-radius: var(--r-control);
     background: var(--surface);
     font-size: 12px;
     white-space: nowrap;
   }
   header > .meta {
-    white-space: nowrap;
+    color: var(--muted);
   }
   .tools {
     margin-left: auto;
@@ -478,8 +535,8 @@
     display: flex;
     gap: 2px;
     padding: 4px;
-    margin-right: 6px;
-    border-radius: 22px;
+    max-width: 100%;
+    border-radius: calc(var(--r-control) + 4px);
     background: var(--overlay);
     animation: appear 180ms var(--travel);
   }
@@ -489,6 +546,9 @@
       transform: translateY(-4px);
     }
   }
+  @media (max-width: 1250px) {
+    .actions { width: 100%; }
+  }
   .actions button {
     display: flex;
     align-items: center;
@@ -496,10 +556,10 @@
     height: 34px;
     padding: 0 14px;
     border: 0;
-    border-radius: 18px;
+    border-radius: var(--r-control);
     background: transparent;
     color: var(--ink);
-    font-weight: 700;
+    font-weight: 600;
     white-space: nowrap;
   }
   .actions button:hover {
@@ -510,26 +570,40 @@
   }
   h1 {
     margin: 0 6px 0 0;
-    font-size: 30px;
-    font-weight: 800;
+    font-size: 26px;
+    font-weight: 650;
     letter-spacing: -0.035em;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  @media (max-width: 1060px) {
+    .search-key { display: none; }
+    .search { max-width: 200px; }
+  }
   .search {
+    cursor: text;
     display: flex;
     align-items: center;
     gap: 10px;
-    flex: 0 1 280px;
+    flex: 0 1 auto;
+    width: clamp(180px, 26vw, 360px);
     min-width: 160px;
     height: 38px;
     padding: 0 14px;
-    border: 2px solid var(--line);
-    border-radius: 999px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-control);
     background: var(--overlay);
     color: var(--ghost);
     transition: border-color 160ms ease;
+  }
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    cursor: text;
   }
   .search:focus-within {
     border-color: var(--accent);
@@ -582,7 +656,7 @@
     padding: 0 12px 24px;
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: 14px;
     mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%);
   }
   .group {
@@ -605,24 +679,24 @@
   .group-head {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 16px 0 4px;
+    gap: 9px;
+    padding: 16px 0 2px;
+  }
+  .group-head::after {
+    content: "";
+    flex: 1;
+    margin-left: 5px;
+    height: 1px;
+    background: var(--line);
   }
   .group h2 {
     margin: 0;
-    font-size: 21px;
-    font-weight: 800;
+    font-size: 16px;
+    font-weight: 600;
   }
   .ring {
-    min-width: 24px;
-    height: 24px;
-    padding: 0 7px;
-    border: 2px solid var(--accent);
-    border-radius: 999px;
-    color: var(--accent);
+    color: var(--ghost);
     font-size: 12px;
-    display: grid;
-    place-items: center;
   }
   /* The column count comes from the script, which sizes the empty boxes by it. */
   .grid {
@@ -633,12 +707,15 @@
   }
   .empty {
     margin: auto;
-    max-width: 380px;
+    max-width: min(100%, 380px);
     padding: 48px 0;
     text-align: center;
     display: flex;
     flex-direction: column;
     align-items: center;
+  }
+  .empty .btn {
+    margin-top: 18px;
   }
   .empty-mark {
     width: 96px;
@@ -650,9 +727,10 @@
     margin-bottom: 18px;
   }
   .empty h2 {
+    overflow-wrap: anywhere;
     margin: 0 0 6px;
     font-size: 20px;
-    font-weight: 800;
+    font-weight: 650;
   }
   .empty p {
     margin: 0;

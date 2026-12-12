@@ -1,4 +1,4 @@
-// Background colours. Each steps up in lightness like the default plum:
+// Background colours. Each steps up in lightness like the default graphite:
 // canvas → overlay → surface → raised → hover. Text stays the same light ink on all of them.
 
 export interface Theme {
@@ -17,7 +17,14 @@ export interface Theme {
   };
 }
 
+export const defaultAccent = "#91B9EE";
+
 export const themes: Theme[] = [
+  {
+    id: "graphite",
+    name: "Graphite",
+    colors: { canvas: "#141416", overlay: "#1c1c1f", surface: "#242428", raised: "#2e2e33", hover: "#36363c", line: "#333338", black: "#0c0c0d", muted: "#c3c3c9", ghost: "#9d9da6" },
+  },
   {
     id: "plum",
     name: "Plum",
@@ -27,11 +34,6 @@ export const themes: Theme[] = [
     id: "midnight",
     name: "Midnight",
     colors: { canvas: "#10141f", overlay: "#181e2c", surface: "#1f2738", raised: "#29324a", hover: "#313b55", line: "#2e384f", black: "#0a0d14", muted: "#b9c3d8", ghost: "#97a2bb" },
-  },
-  {
-    id: "graphite",
-    name: "Graphite",
-    colors: { canvas: "#141416", overlay: "#1c1c1f", surface: "#242428", raised: "#2e2e33", hover: "#36363c", line: "#333338", black: "#0c0c0d", muted: "#c3c3c9", ghost: "#9d9da6" },
   },
   {
     id: "forest",

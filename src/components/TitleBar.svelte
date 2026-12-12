@@ -10,11 +10,24 @@
 
   const win = getCurrentWindow();
   const inSettings = $derived(store.view.name === "settings");
+  const sidebarLabel = $derived(store.compactSidebar ? t("Expand sidebar") : t("Collapse sidebar"));
 </script>
 
 <div class="titlebar" data-tauri-drag-region>
   <span class="mark" data-tauri-drag-region><Mark size={11} color="var(--on-accent)" /></span>
   {#if store.settings?.onboarded}
+    {#if inSettings || store.view.name === "library"}
+      <button
+        type="button"
+        class="sidebar-toggle"
+        aria-label={sidebarLabel}
+        aria-expanded={!store.compactSidebar}
+        use:tip={sidebarLabel}
+        onclick={() => store.toggleSidebar()}
+      >
+        <Icon name="sidebar" />
+      </button>
+    {/if}
     <div class="tools">
       <StatusMenu />
       <button
@@ -62,6 +75,21 @@
     display: grid;
     place-items: center;
     padding-left: 2px;
+  }
+  .sidebar-toggle {
+    display: grid;
+    place-items: center;
+    margin-left: 6px;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--muted);
+  }
+  .sidebar-toggle:hover {
+    background: var(--surface);
+    color: var(--ink);
   }
   .tools {
     margin-left: auto;

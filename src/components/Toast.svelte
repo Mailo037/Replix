@@ -1,10 +1,10 @@
 <script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import type { ToastPosition } from "../lib/api";
   import { onColor } from "../lib/format";
-  import { applyTheme } from "../lib/themes";
+  import { applyTheme, defaultAccent } from "../lib/themes";
   import Mark from "./Mark.svelte";
   import { i18n, t } from "../lib/i18n.svelte";
 
@@ -15,21 +15,42 @@
   let title = $state("");
   let detail = $state("");
   let position = $state<ToastPosition>("topRight");
-  let accent = $state("#c5f26b");
+  let accent = $state(defaultAccent);
   let scale = $state(1);
   let key = $state(0);
 
   const bottom = $derived(position === "bottomLeft" || position === "bottomRight");
 
-  // A click, or the outline running out, puts it away.
-  function dismiss() {
-    title = "";
-    getCurrentWindow().hide();
+  // The ring is optional when motion is reduced, so keep time independently of CSS.
+  let timer: number | undefined;
+  let remaining = LIFETIME;
+  let started = 0;
+
+  function pause() {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    remaining -= performance.now() - started;
+  }
+
+  function resume() {
+    if (timer !== undefined || !title) return;
+    started = performance.now();
+    timer = window.setTimeout(dismiss, remaining);
+  }
+
+  async function dismiss() {
+    pause();
+    const current = key;
+    // Keep the button clickable until the native window really is hidden.
+    await invoke("set_toast_visible", { visible: false });
+    if (key === current) title = "";
   }
 
   onMount(() => {
     i18n.init();
-    const unlisten = listen<{ title: string; detail: string; position: ToastPosition; accent: string; theme: string; scale: number }>("toast", (e) => {
+    const unlisten = listen<{ title: string; detail: string; position: ToastPosition; accent: string; theme: string; scale: number }>("toast", async (e) => {
+      if (!e.payload.title) return;
       // The note wears the colours the main window has; they may have changed since the last one.
       applyTheme(e.payload.theme);
       document.documentElement.style.setProperty("--accent", e.payload.accent);
@@ -39,9 +60,16 @@
       detail = e.payload.detail;
       position = e.payload.position;
       accent = e.payload.accent;
-      key += 1;
+      pause();
+      remaining = LIFETIME;
+      const current = ++key;
+      await tick();
+      if (current !== key) return;
+      resume();
+      await invoke("set_toast_visible", { visible: true });
     });
     return () => {
+      clearTimeout(timer);
       unlisten.then((f) => f());
     };
   });
@@ -57,6 +85,8 @@
         style:--life="{LIFETIME}ms"
         style:--ring={accent}
         onclick={dismiss}
+        onmouseenter={pause}
+        onmouseleave={resume}
       >
         <span class="tile"><Mark size={15} /></span>
         <span class="text">
@@ -65,7 +95,7 @@
         </span>
         <span class="close" aria-hidden="true">
           <svg class="ring" viewBox="0 0 26 26">
-            <circle cx="13" cy="13" r="12" pathLength="100" onanimationend={dismiss} />
+            <circle cx="13" cy="13" r="12" pathLength="100" />
           </svg>
           <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
         </span>

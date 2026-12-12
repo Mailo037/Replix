@@ -74,6 +74,7 @@
   "Another program already uses this. Pick a different one.": "このキーはすでに別のプログラムで使用されています。別のキーを選んでください。",
   "App to record": "録画するアプリ",
   "Appearance": "外観",
+  "Audio capture failed. Retrying automatically.": "音声の録音に失敗しました。自動的に再試行します。",
   "Audio saved": "音声を保存しました",
   "Automatic": "自動",
   "Back": "戻る",
@@ -601,5 +602,7 @@
   "Silence {name} in this part": "この部分で {name} を無音にする",
   "Split here": "ここで分割",
   "Start the clip here": "クリップをここから始める",
-  "Timeline": "タイムライン"
+  "Timeline": "タイムライン",
+  "Collapse sidebar": "サイドバーを折りたたむ",
+  "Expand sidebar": "サイドバーを展開"
 }

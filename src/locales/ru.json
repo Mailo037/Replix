@@ -94,6 +94,7 @@
   "Another program already uses this. Pick a different one.": "Эту клавишу уже использует другая программа. Выберите другую.",
   "App to record": "Приложение для записи",
   "Appearance": "Оформление",
+  "Audio capture failed. Retrying automatically.": "Не удалось записать звук. Replix автоматически повторит попытку.",
   "Audio saved": "Звук сохранён",
   "Automatic": "Автоматически",
   "Back": "Назад",
@@ -621,5 +622,7 @@
   "Silence {name} in this part": "Заглушить {name} в этой части",
   "Split here": "Разрезать здесь",
   "Start the clip here": "Начать клип здесь",
-  "Timeline": "Шкала времени"
+  "Timeline": "Шкала времени",
+  "Collapse sidebar": "Свернуть боковую панель",
+  "Expand sidebar": "Развернуть боковую панель"
 }

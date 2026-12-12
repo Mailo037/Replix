@@ -109,6 +109,7 @@
   "Another program already uses this. Pick a different one.": "Ten skrót używa już innego programu. Wybierz inny.",
   "App to record": "Aplikacja do nagrywania",
   "Appearance": "Wygląd",
+  "Audio capture failed. Retrying automatically.": "Nie udało się nagrać dźwięku. Replix automatycznie ponowi próbę.",
   "Audio saved": "Dźwięk zapisany",
   "Automatic": "Automatycznie",
   "Back": "Wstecz",
@@ -636,5 +637,7 @@
   "Silence {name} in this part": "Wycisz {name} w tej części",
   "Split here": "Podziel tutaj",
   "Start the clip here": "Zacznij klip tutaj",
-  "Timeline": "Oś czasu"
+  "Timeline": "Oś czasu",
+  "Collapse sidebar": "Zwiń pasek boczny",
+  "Expand sidebar": "Rozwiń pasek boczny"
 }

@@ -52,6 +52,11 @@ pub fn show_passive(window: &tauri::WebviewWindow) {
     let _ = window.show();
 }
 
+/// Tauri manages both showing and hiding the toast on these systems.
+pub fn hide_passive(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    window.hide()
+}
+
 /// The toast window, made unable to take focus from the game.
 pub fn passive<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
     builder: tauri::WebviewWindowBuilder<'a, R, M>,

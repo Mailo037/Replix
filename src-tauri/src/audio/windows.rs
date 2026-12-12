@@ -52,14 +52,17 @@ pub fn stream(source: &Source, stop: &AtomicBool, mut sink: impl FnMut(&mut Vec<
     let mut floats: Vec<f32> = Vec::new();
     while !stop.load(Ordering::Relaxed) {
         // A silent process sends no events; the pipe writer fills the gap.
-        if event.wait_for_event(100).is_err() {
-            continue;
-        }
-        while let Ok(Some(frames)) = reader.get_next_packet_size() {
+        // A disconnected device can stop signalling too. Check for errors even on timeout
+        // so the router can reopen the stream.
+        let _ = event.wait_for_event(100);
+        while let Some(frames) = reader.get_next_packet_size()? {
             if frames == 0 {
                 break;
             }
             reader.read_from_device_to_deque(&mut bytes)?;
+        }
+        if bytes.is_empty() {
+            continue;
         }
         let whole = bytes.len() / 4 * 4;
         floats.clear();

@@ -477,7 +477,14 @@ impl Worker {
                 p.trim(p.settings.buffer_seconds);
                 p.watch_privacy(&excluded);
                 if p.last_poll.elapsed() > Duration::from_secs(2) {
-                    p.router.poll(&excluded);
+                    for kind in p.router.poll(&excluded) {
+                        let title = match kind {
+                            audio::TrackKind::Mic => tr("Microphone"),
+                            audio::TrackKind::Desktop => tr("Desktop"),
+                            _ => p.target.label(),
+                        };
+                        crate::toast(&self.app, &title, &tr("Audio capture failed. Retrying automatically."));
+                    }
                     p.last_poll = Instant::now();
                 }
                 if p.stalled() {

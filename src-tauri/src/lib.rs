@@ -240,6 +240,7 @@ pub fn run() {
             system::remove_session_marker,
             system::watch_session,
             system::preview_toast,
+            system::set_toast_visible,
             system::preview_sound,
             system::app_icon,
             system::list_mics,

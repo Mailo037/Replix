@@ -74,6 +74,7 @@
   "Another program already uses this. Pick a different one.": "다른 프로그램이 이미 사용 중이에요. 다른 것을 고르세요.",
   "App to record": "녹화할 앱",
   "Appearance": "모양",
+  "Audio capture failed. Retrying automatically.": "오디오 녹음에 실패했습니다. 자동으로 다시 시도합니다.",
   "Audio saved": "오디오 저장됨",
   "Automatic": "자동",
   "Back": "뒤로",
@@ -601,5 +602,7 @@
   "Silence {name} in this part": "이 부분에서 {name} 무음",
   "Split here": "여기서 나누기",
   "Start the clip here": "클립을 여기서 시작",
-  "Timeline": "타임라인"
+  "Timeline": "타임라인",
+  "Collapse sidebar": "사이드바 접기",
+  "Expand sidebar": "사이드바 펼치기"
 }

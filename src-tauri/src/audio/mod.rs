@@ -294,6 +294,9 @@ pub struct Span {
 
 struct Assignment {
     key: String,
+    source: Source,
+    retries: u32,
+    started: Instant,
     stop: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,
     gone_since: Option<Instant>,
@@ -306,6 +309,29 @@ struct Slot {
 }
 
 impl Slot {
+    /// Keep the pipe and track history intact when a device or helper goes away.
+    /// Report the first failure only, and back off while the device is missing.
+    fn reconnect(&mut self, spawn: impl FnOnce(Source, Arc<Ring>, Arc<AtomicBool>) -> JoinHandle<()>) -> bool {
+        let Some(a) = self.current.as_mut() else { return false };
+        if !a.handle.as_ref().is_some_and(JoinHandle::is_finished) {
+            return false;
+        }
+        let delay = Duration::from_secs(1 << a.retries.min(5));
+        if a.started.elapsed() < delay {
+            return false;
+        }
+        if let Some(handle) = a.handle.take() {
+            let _ = handle.join();
+        }
+        if a.started.elapsed() > Duration::from_secs(60) {
+            a.retries = 0;
+        }
+        a.started = Instant::now();
+        a.handle = Some(spawn(a.source.clone(), self.ring.clone(), a.stop.clone()));
+        a.retries = a.retries.saturating_add(1);
+        a.retries == 1
+    }
+
     fn release(&mut self) {
         if let Some(mut a) = self.current.take() {
             a.stop.store(true, Ordering::Relaxed);
@@ -369,8 +395,10 @@ impl Router {
     fn assign(&mut self, slot: usize, key: String, name: String, exe: Option<String>, kind: TrackKind, source: Source) {
         self.slots[slot].release();
         let stop = Arc::new(AtomicBool::new(false));
-        let handle = spawn_capture(source, self.slots[slot].ring.clone(), stop.clone());
-        self.slots[slot].current = Some(Assignment { key, stop, handle: Some(handle), gone_since: None });
+        let handle = spawn_capture(source.clone(), self.slots[slot].ring.clone(), stop.clone());
+        self.slots[slot].current = Some(Assignment {
+            key, source, retries: 0, started: Instant::now(), stop, handle: Some(handle), gone_since: None,
+        });
         self.slots[slot].history.push(Span { name, exe, kind, start: now_ms(), end: None });
     }
 
@@ -396,7 +424,7 @@ impl Router {
     /// Looks for apps that started playing sound and frees slots of apps that are gone.
     /// Programs in `excluded` (lower-case executable names) never get a track, and lose
     /// the one they have.
-    pub fn poll(&mut self, excluded: &[String]) {
+    pub fn poll(&mut self, excluded: &[String]) -> Vec<TrackKind> {
         // In screen mode slot 0 already holds every sound, so separate app tracks would
         // only duplicate it. They still help there: muting Discord needs its own track.
         let processes = platform::processes();
@@ -449,6 +477,16 @@ impl Router {
                 slot.release();
             }
         }
+        let mut interrupted = Vec::new();
+        for (i, slot) in self.slots.iter_mut().enumerate() {
+            if slot.current.as_ref().is_some_and(|a| a.gone_since.is_some()) {
+                continue;
+            }
+            if slot.reconnect(spawn_capture) && (i == 0 || Some(i) == self.mic) {
+                interrupted.extend(slot.history.last().map(|span| span.kind));
+            }
+        }
+        interrupted
     }
 
     /// The tracks that carried something between two moments (epoch ms).
@@ -500,6 +538,37 @@ mod tests {
 
     fn floats(bytes: &[u8]) -> Vec<f32> {
         bytes.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect()
+    }
+
+    #[test]
+    fn a_lost_stream_reopens_on_the_same_pipe_and_backs_off() {
+        let ring = Arc::new(Ring::default());
+        let handle = std::thread::spawn(|| {});
+        while !handle.is_finished() {
+            std::thread::yield_now();
+        }
+        let mut slot = Slot {
+            ring: ring.clone(),
+            history: Vec::new(),
+            current: Some(Assignment {
+                key: "desktop".into(),
+                source: Source::Desktop,
+                retries: 0,
+                started: Instant::now() - Duration::from_secs(2),
+                stop: Arc::new(AtomicBool::new(false)),
+                handle: Some(handle),
+                gone_since: None,
+            }),
+        };
+        assert!(slot.reconnect(|source, output, stop| {
+            assert!(matches!(source, Source::Desktop));
+            assert!(Arc::ptr_eq(&ring, &output));
+            assert!(!stop.load(Ordering::Relaxed));
+            std::thread::spawn(|| {})
+        }));
+        assert!(!slot.reconnect(|_, _, _| panic!("retried too soon")));
+        slot.release();
+        assert!(!slot.reconnect(|_, _, _| panic!("reopened a released slot")));
     }
 
     #[test]

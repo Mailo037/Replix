@@ -49,7 +49,28 @@ export function inList(i: Item, filter: Filter, game: string | null, tag: string
   return true;
 }
 
+const sidebarKey = "replix.sidebar.compact";
+
+function readSidebar() {
+  try {
+    return localStorage.getItem(sidebarKey) === "true";
+  } catch {
+    return false;
+  }
+}
+
 class Store {
+  compactSidebar = $state(readSidebar());
+
+  toggleSidebar() {
+    this.compactSidebar = !this.compactSidebar;
+    try {
+      localStorage.setItem(sidebarKey, String(this.compactSidebar));
+    } catch {
+      // The layout still works for this window if storage is unavailable.
+    }
+  }
+
   settings = $state<Settings | null>(null);
   status = $state<Status>({ state: "starting", target: null, sessionSince: null, encoder: null, error: null, clipSeconds: null });
   items = $state<Item[]>([]);

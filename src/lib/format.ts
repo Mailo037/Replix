@@ -79,9 +79,9 @@ export function onColor(hex: string): string {
   return dark >= light ? "#17111f" : "#ffffff";
 }
 
-const GAME_COLORS = ["#ffb3c7", "#9fd8ff", "#c9b6ff", "#ffc79a", "#a8f0c6", "#ffe58a"];
+const GAME_COLORS = ["#b79ca5", "#91aec9", "#aaa2c1", "#c3a78f", "#90b4a9", "#c2b996"];
 
-/** A pastel per game, the same one every time for the same name. */
+/** A muted colour per game, the same one every time for the same name. */
 export function gameColor(name: string): string {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;

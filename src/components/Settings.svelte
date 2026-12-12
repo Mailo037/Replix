@@ -26,7 +26,7 @@
   import Segmented from "./Segmented.svelte";
   import Select from "./Select.svelte";
   import HotkeyDialog from "./HotkeyDialog.svelte";
-  import { themes } from "../lib/themes";
+  import { defaultAccent, themeOf, themes } from "../lib/themes";
   import Slider from "./Slider.svelte";
   import Switch from "./Switch.svelte";
   import TrackDefaults from "./TrackDefaults.svelte";
@@ -51,7 +51,7 @@
     ...mics.map((m) => ({ value: m.id as string | null, label: m.name })),
     ...(s.micDevice && !mics.some((m) => m.id === s.micDevice) ? [{ value: s.micDevice, label: t("Not connected") }] : []),
   ]);
-  const accents = ["#C5F26B", "#FF9EC0", "#FFC56B", "#7EF0C0", "#9FD8FF", "#C9B6FF", "#FF8A7A"];
+  const accents = [defaultAccent, "#C5F26B", "#FF9EC0", "#FFC56B", "#7EF0C0", "#9FD8FF", "#C9B6FF", "#FF8A7A"];
 
   let storage = $state<StorageInfo | null>(null);
   const usedShare = $derived.by(() => {
@@ -131,15 +131,64 @@
     { key: "session", label: t("Start or stop session"), hint: t("Records until you press it again") },
     { key: "marker", label: t("Add marker"), hint: t("Marks a moment to find it again in the editor") },
   ]);
+
+  const sections = $derived([
+    { label: t("Recording"), icon: "record" },
+    { label: t("Microphone"), icon: "mic" },
+    { label: t("Track volume"), icon: "speaker" },
+    { label: t("Games & apps"), icon: "game" },
+    { label: t("Privacy"), icon: "shield" },
+    { label: t("Hotkeys"), icon: "bolt" },
+    { label: t("Storage"), icon: "folder" },
+    { label: t("Appearance"), icon: "image" },
+    { label: t("General"), icon: "settings" },
+  ]);
+  let body = $state<HTMLDivElement>();
+  let headings = $state<HTMLHeadingElement[]>([]);
+  let active = $state(0);
+
+  function followScroll() {
+    if (!body) return;
+    const top = body.getBoundingClientRect().top + 28;
+    const atEnd = body.scrollTop + body.clientHeight >= body.scrollHeight - 1;
+    // Near the end several headings can share the same scroll position.
+    if (atEnd) {
+      const focused = headings.findIndex((heading) => heading === document.activeElement && heading.getBoundingClientRect().top >= top - 28);
+      active = focused >= 0 ? focused : sections.length - 1;
+      return;
+    }
+    active = headings.reduce((last, heading, i) => heading.getBoundingClientRect().top <= top ? i : last, 0);
+  }
+
+  function jump(index: number) {
+    if (!body) return;
+    const heading = headings[index];
+    active = index;
+    heading.focus({ preventScroll: true });
+    if (index === 0) body.scrollTop = 0;
+    else heading.scrollIntoView({ block: "start" });
+  }
 </script>
 
 
 <section class="settings">
   {#if s}
-    <div class="scroll body">
+    <nav class="scroll panel" class:compact={store.compactSidebar} aria-label={t("Settings")}>
+      <button type="button" class="back" aria-label={t("Library")} use:tip={store.compactSidebar ? t("Library") : null} onclick={() => store.go({ name: "library", filter: "all", game: null })}>
+        <Icon name="back" />{#if !store.compactSidebar}{t("Library")}{/if}
+      </button>
+      <div class="links">
+        {#each sections as section, i}
+          <button type="button" aria-label={section.label} use:tip={store.compactSidebar ? section.label : null} aria-current={active === i ? "location" : undefined} onclick={() => jump(i)}>
+            <Icon name={section.icon} />{#if !store.compactSidebar}{section.label}{/if}
+          </button>
+        {/each}
+      </div>
+    </nav>
+    <div class="scroll body" bind:this={body} onscroll={followScroll}>
       <div class="column">
       <h1>{t("Settings")}</h1>
-      <h2>{t("Recording")}</h2>
+      <h2 tabindex="-1" bind:this={headings[0]}>{sections[0].label}</h2>
       <div class="panel group">
         <div class="row stack">
           <div class="text"><span>{t("Record")}</span><span class="meta">{t("What Replix keeps in the buffer")}</span></div>
@@ -191,15 +240,20 @@
             onchange={(v) => update({ bufferSeconds: v })}
           />
         </div>
-        <div class="row stack">
-          <div class="text"><span>{t("Quality")}</span><span class="meta">{t("Higher looks better and takes more space")}</span></div>
-          <div class="two">
+        <div class="row">
+          <div class="text">{t("Frame rate")}</div>
+          <div class="choice">
             <Segmented
               label={t("Frame rate")}
               value={s.fps}
               options={[30, 60, 120].map((n) => ({ value: n, label: t("{n} fps", { n }) }))}
               onchange={(v) => update({ fps: v })}
             />
+          </div>
+        </div>
+        <div class="row">
+          <div class="text"><span>{t("Quality")}</span><span class="meta">{t("Higher looks better and takes more space")}</span></div>
+          <div class="choice">
             <Segmented
               label={t("Quality")}
               value={s.quality}
@@ -255,7 +309,7 @@
         </div>
       </div>
 
-      <h2>{t("Microphone")}</h2>
+      <h2 tabindex="-1" bind:this={headings[1]}>{sections[1].label}</h2>
       <div class="panel group">
         <div class="row">
           <div class="text"><span>{t("Record microphone")}</span><span class="meta">{t("Your voice on its own track")}</span></div>
@@ -307,21 +361,21 @@
         {/if}
       </div>
 
-      <h2>{t("Track volume")}</h2>
+      <h2 tabindex="-1" bind:this={headings[2]}>{sections[2].label}</h2>
       <p class="meta intro">{t("How loud each track starts when you open a clip in the editor. A saved draft keeps its own.")}</p>
       <TrackDefaults />
 
-      <h2>{t("Games & apps")}</h2>
+      <h2 tabindex="-1" bind:this={headings[3]}>{sections[3].label}</h2>
       <p class="meta intro">{t("Give a game or app its own settings. Anything you add here also counts as a game.")}</p>
       <Profiles />
 
-      <h2>{t("Privacy")}</h2>
+      <h2 tabindex="-1" bind:this={headings[4]}>{sections[4].label}</h2>
       <p class="meta intro">
         {t("These programs never end up in a recording. Replix doesn't record them as a game or app, gives their sound no track, and on the whole screen it turns only their windows black, while the rest of the screen is recorded as usual.")}
       </p>
       <Privacy />
 
-      <h2>{t("Hotkeys")}</h2>
+      <h2 tabindex="-1" bind:this={headings[5]}>{sections[5].label}</h2>
       <div class="panel group">
         {#each hotkeyRows as h (h.key)}
           <div class="row">
@@ -361,7 +415,7 @@
         />
       {/if}
 
-      <h2>{t("Storage")}</h2>
+      <h2 tabindex="-1" bind:this={headings[6]}>{sections[6].label}</h2>
       <div class="panel group">
         {#if storage}
           <div class="row stack">
@@ -406,7 +460,7 @@
         </div>
       </div>
 
-      <h2>{t("Appearance")}</h2>
+      <h2 tabindex="-1" bind:this={headings[7]}>{sections[7].label}</h2>
       <div class="panel group">
         <div class="row">
           <div class="text"><span>{t("Accent colour")}</span></div>
@@ -431,10 +485,10 @@
               <button
                 type="button"
                 class="swatch theme"
-                class:on={(s.theme || "plum") === theme.id}
+                class:on={themeOf(s.theme).id === theme.id}
                 style:background="linear-gradient(135deg, {theme.colors.canvas} 50%, {theme.colors.raised} 50%)"
                 aria-label={theme.name}
-                aria-pressed={(s.theme || "plum") === theme.id}
+                aria-pressed={themeOf(s.theme).id === theme.id}
                 use:tip={theme.name}
                 onclick={() => update({ theme: theme.id })}
               ></button>
@@ -443,7 +497,7 @@
         </div>
       </div>
 
-      <h2>{t("General")}</h2>
+      <h2 tabindex="-1" bind:this={headings[8]}>{sections[8].label}</h2>
       <div class="panel group">
         <div class="row">
           <div class="text"><span>{t("Language")}</span></div>
@@ -532,13 +586,57 @@
     flex: 1;
     min-width: 0;
     display: flex;
-    flex-direction: column;
+    gap: 24px;
     min-height: 0;
   }
+  nav {
+    flex: 0 0 220px;
+    margin-top: -8px;
+    padding: 8px;
+  }
+  nav.compact {
+    flex-basis: 60px;
+  }
+  nav.compact button {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .links {
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+  nav button {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    gap: 11px;
+    padding: 9px 12px;
+    min-height: 40px;
+    color: var(--muted);
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-control);
+    text-align: left;
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+  nav button:hover {
+    background: var(--surface);
+    color: var(--ink);
+  }
+  nav button[aria-current] {
+    background: var(--menu-point);
+    color: var(--ink);
+    font-weight: 650;
+  }
+  .back {
+    margin-bottom: 10px;
+    outline-offset: -2px;
+  }
   h1 {
-    margin: 4px 12px 8px;
-    font-size: 30px;
-    font-weight: 800;
+    margin: 4px 0 8px;
+    font-size: 26px;
+    font-weight: 650;
     letter-spacing: -0.035em;
   }
   /* Scrolls edge to edge; the content sits in a centred column. */
@@ -548,28 +646,35 @@
     padding: 0 16px 40px;
   }
   .column {
-    max-width: 680px;
+    max-width: 860px;
     margin: 0 auto;
   }
   h2 {
-    margin: 22px 8px 10px;
-    font-size: 19px;
-    font-weight: 800;
+    scroll-margin-top: 18px;
+    margin: 26px 0 12px;
+    font-size: 18px;
+    font-weight: 650;
   }
   .group {
     display: flex;
     flex-direction: column;
   }
   .intro {
-    margin: -2px 6px 10px;
+    margin: -4px 0 12px;
   }
   .row {
     display: flex;
     align-items: center;
     gap: 16px;
-    min-height: 52px;
-    padding: 8px 14px;
+    min-height: 60px;
+    padding: 13px 18px;
     font-weight: 600;
+  }
+  .row .meta, .intro {
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 400;
+    line-height: 1.5;
   }
   .row + .row {
     border-top: 1px solid var(--line);
@@ -584,6 +689,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
+    gap: 3px;
   }
   .path {
     overflow: hidden;
@@ -593,10 +699,8 @@
   .note {
     margin: 0;
   }
-  .two {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
+  .choice {
+    width: min(390px, 60%);
   }
   .inline {
     display: flex;

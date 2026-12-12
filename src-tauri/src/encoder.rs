@@ -222,6 +222,15 @@ struct Cached {
     ids: Vec<String>,
 }
 
+impl Cached {
+    fn encoders(&self) -> Option<Vec<&'static Encoder>> {
+        // A busy GPU can fail the test once. Retry on the next launch instead of
+        // staying on the CPU until a driver update. Always use today's preference order.
+        let found: Vec<_> = CANDIDATES.iter().filter(|e| self.ids.iter().any(|id| id == e.id)).collect();
+        found.iter().any(|e| e.format == Codec::H264 && e.id != software().id).then_some(found)
+    }
+}
+
 /// What the test result depends on: the graphics adapters with their drivers, and FFmpeg.
 fn machine() -> String {
     let mut parts = platform::gpu_signature();
@@ -239,8 +248,7 @@ pub fn detect_cached(cache: &Path) -> (Vec<&'static Encoder>, bool) {
     let machine = machine();
     let saved = std::fs::read_to_string(cache).ok().and_then(|t| serde_json::from_str::<Cached>(&t).ok());
     if let Some(saved) = saved.filter(|s| s.machine == machine) {
-        let found: Vec<&'static Encoder> = saved.ids.iter().filter_map(|id| by_id(id)).collect();
-        if !found.is_empty() {
+        if let Some(found) = saved.encoders() {
             log::info!("encoders from last test: {}", saved.ids.join(", "));
             return (found, true);
         }
@@ -311,6 +319,14 @@ fn detect_family(name: &str, works: &impl Fn(&Encoder) -> anyhow::Result<()>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn automatic_selection_retries_cpu_only_results_and_prefers_hardware() {
+        let mut saved = Cached { machine: String::new(), ids: vec![software().id.into()] };
+        assert!(saved.encoders().is_none());
+        saved.ids.push(CANDIDATES[0].id.into());
+        assert_eq!(saved.encoders().unwrap(), vec![&CANDIDATES[0], software()]);
+    }
 
     /// Every system has the software encoder to fall back on, and exports never need
     /// device options.

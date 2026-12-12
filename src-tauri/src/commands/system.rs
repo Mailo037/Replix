@@ -110,6 +110,19 @@ pub fn take_screenshot(state: State<AppState>) {
     state.recorder.send(Command::Screenshot);
 }
 
+/// The toast page shows the window once the note is ready and hides it before clearing it.
+#[tauri::command]
+pub fn set_toast_visible(window: tauri::WebviewWindow, visible: bool) -> tauri::Result<()> {
+    if window.label() == "toast" {
+        if visible {
+            platform::show_passive(&window);
+        } else {
+            platform::hide_passive(&window)?;
+        }
+    }
+    Ok(())
+}
+
 /// Shows a sample in the chosen corner, without the note inside the app.
 #[tauri::command]
 pub fn preview_toast(app: AppHandle) {

@@ -37,21 +37,22 @@
     border-radius: 999px;
   }
   button {
-    height: 28px;
-    padding: 0 12px;
+    min-height: 30px;
+    padding: 4px 6px;
     border: 0;
     border-radius: 999px;
     background: transparent;
     color: var(--muted);
     font-size: 12.5px;
-    font-weight: 700;
-    white-space: nowrap;
+    font-weight: 500;
+    overflow-wrap: anywhere;
     transition: background-color 220ms ease, color 220ms ease;
   }
   button:hover {
     color: var(--ink);
   }
   button.active {
+    font-weight: 650;
     background: var(--accent);
     color: var(--on-accent);
   }

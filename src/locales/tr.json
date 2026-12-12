@@ -86,6 +86,7 @@
   "Another program already uses this. Pick a different one.": "Bu tuşu zaten başka bir program kullanıyor. Farklı bir tane seç.",
   "App to record": "Kaydedilecek uygulama",
   "Appearance": "Görünüm",
+  "Audio capture failed. Retrying automatically.": "Ses kaydı başarısız oldu. Otomatik olarak yeniden deneniyor.",
   "Audio saved": "Ses kaydedildi",
   "Automatic": "Otomatik",
   "Back": "Geri",
@@ -613,5 +614,7 @@
   "Silence {name} in this part": "Bu bölümde {name} sessize al",
   "Split here": "Buradan böl",
   "Start the clip here": "Klibi burada başlat",
-  "Timeline": "Zaman çizelgesi"
+  "Timeline": "Zaman çizelgesi",
+  "Collapse sidebar": "Kenar çubuğunu daralt",
+  "Expand sidebar": "Kenar çubuğunu genişlet"
 }

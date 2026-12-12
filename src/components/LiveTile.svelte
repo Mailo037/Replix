@@ -35,7 +35,6 @@
 </script>
 
 <div class="tile" role="group" aria-label={t("{title}, recording", { title })}>
-  <span class="sticker live">{t("rec")}</span>
   <span class="thumb">
     <!-- Hidden in the tray, the picture is let go so WebView2 can free it. -->
     {#if picture && store.visible}
@@ -66,16 +65,6 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-  .sticker {
-    position: absolute;
-    top: -7px;
-    left: -7px;
-    z-index: 2;
-  }
-  .sticker.live {
-    background: var(--red);
-    color: var(--on-sticker);
   }
   .thumb {
     position: relative;
@@ -185,8 +174,8 @@
     min-width: 0;
   }
   .title {
-    font-size: 15px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

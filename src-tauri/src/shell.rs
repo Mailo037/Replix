@@ -51,7 +51,6 @@ pub(crate) fn corner_toast(app: &AppHandle, title: &str, detail: &str) {
         return;
     }
     let Some(window) = app.get_webview_window("toast") else { return };
-    let _ = window.emit("toast", ToastShown { title: title.into(), detail: detail.into(), position, accent, theme, scale });
     let _ = window.set_size(tauri::LogicalSize::new(TOAST_SIZE.0 * scale, TOAST_SIZE.1 * scale));
     if let Some((x, y, w, h)) = platform::foreground_work_area().or_else(|| work_area_under_cursor(&window)) {
         let dpi = window.scale_factor().unwrap_or(1.0);
@@ -66,7 +65,8 @@ pub(crate) fn corner_toast(app: &AppHandle, title: &str, detail: &str) {
         };
         let _ = window.set_position(PhysicalPosition::new(left, top));
     }
-    platform::show_passive(&window);
+    // At startup the page may still be loading. Only it knows when there is a note to show.
+    let _ = window.emit_to("toast", "toast", ToastShown { title: title.into(), detail: detail.into(), position, accent, theme, scale });
 }
 
 /// The work area of the monitor the mouse is on, which is where the game is played.

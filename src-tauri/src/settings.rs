@@ -216,8 +216,8 @@ impl Default for Settings {
             clips_dir: default_clips_dir(),
             storage_limit_gb: 0,
             hotkeys: Hotkeys::default(),
-            accent: "#C5F26B".into(),
-            theme: "plum".into(),
+            accent: "#91B9EE".into(),
+            theme: "graphite".into(),
             launch_at_startup: false,
             close_to_tray: true,
             show_toast: true,
@@ -333,6 +333,8 @@ mod tests {
         assert_eq!(s.hotkeys.clip, "F8");
         assert_eq!(s.hotkeys.marker, "Alt+M");
         assert_eq!(s.language, "auto");
+        assert_eq!(s.theme, "graphite");
+        assert_eq!(s.accent, "#91B9EE");
         assert!(s.excluded.is_empty());
     }
 

@@ -91,7 +91,7 @@ test("the submenus work from the keyboard", async ({ page }) => {
 test("games are picked straight from the list", async ({ page }) => {
   await mockTauri(page, fixture({ settings: { ...settings, source: "screen" } }));
   await openMenu(page);
-  await page.getByRole("button", { name: /Games/ }).click();
+  await page.getByRole("dialog", { name: "Recording" }).getByRole("button", { name: /Games/ }).click();
   await expect.poll(() => lastSettings(page)).toMatchObject({ source: "game" });
   await expect(page.getByRole("menu")).toHaveCount(0);
 });

@@ -134,8 +134,8 @@
     onpointerenter={() => (resting = setTimeout(() => store.warm(item), 350))}
     onpointerleave={() => clearTimeout(resting)}
   >
-    {#if !selecting && badge}
-      <span class="sticker {badge}">{badge === "new" ? t("new") : badge === "draft" ? t("draft") : t("session")}</span>
+    {#if !selecting && !uploading && badge}
+      <span class="label top status">{badge === "new" ? t("new") : badge === "draft" ? t("draft") : t("session")}</span>
     {/if}
     <span class="thumb">
       <!-- Hidden in the tray, the pictures are let go so WebView2 can free them. -->
@@ -248,24 +248,13 @@
     text-align: left;
     border-radius: var(--r-thumb);
   }
-  /* Stuck over the thumbnail's top-left corner, poking out a little. */
-  .sticker {
-    position: absolute;
-    top: -7px;
-    left: -7px;
-    z-index: 2;
-    transition: transform 220ms var(--travel);
+  .status {
+    z-index: 1;
+    font-size: 12px;
+    font-weight: 600;
   }
-  .open:hover .sticker {
-    transform: rotate(-8deg) scale(1.05);
-  }
-  .sticker.draft {
-    background: var(--pink);
-    color: var(--on-sticker);
-  }
-  .sticker.session {
-    background: var(--lavender);
-    color: var(--on-sticker);
+  .status::first-letter {
+    text-transform: uppercase;
   }
   .thumb {
     position: relative;
@@ -277,7 +266,7 @@
     transition: transform 220ms var(--travel);
   }
   .open:hover .thumb {
-    transform: scale(1.025);
+    transform: scale(1.01);
   }
   .selected .thumb {
     outline: 2px solid var(--accent);
@@ -319,7 +308,7 @@
   .label {
     position: absolute;
     padding: 3px 9px;
-    border-radius: 999px;
+    border-radius: 10px;
     background: color-mix(in srgb, var(--canvas) 82%, transparent);
     color: var(--ink);
   }
@@ -383,7 +372,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     padding: 0 7px;
-    border-radius: 999px;
+    border-radius: 10px;
     background: var(--surface);
     color: var(--muted);
     font-size: 11.5px;
@@ -400,8 +389,8 @@
     border-radius: 3px;
   }
   .title {
-    font-size: 15px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

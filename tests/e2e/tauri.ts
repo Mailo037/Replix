@@ -26,8 +26,8 @@ export const settings: Settings = {
   clipsDir: "/home/test/Videos/Replix",
   storageLimitGb: 0,
   hotkeys: { clip: "Alt+C", screenshot: "Alt+S", session: "Alt+X", marker: "Alt+M" },
-  accent: "#C5F26B",
-  theme: "plum",
+  accent: "#91B9EE",
+  theme: "graphite",
   launchAtStartup: false,
   closeToTray: true,
   showToast: true,
@@ -156,6 +156,8 @@ export async function mockTauri(page: Page, data: Fixture = fixture()) {
 
     const answer = (cmd: string, args: Record<string, any>): unknown => {
       switch (cmd) {
+        case "set_toast_visible":
+          return null;
         case "plugin:event|listen": {
           const list = listeners.get(args.event) ?? [];
           list.push(args.handler);

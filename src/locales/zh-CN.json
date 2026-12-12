@@ -74,6 +74,7 @@
   "Another program already uses this. Pick a different one.": "已有其他程序在使用。请选择其他的。",
   "App to record": "要录制的应用",
   "Appearance": "外观",
+  "Audio capture failed. Retrying automatically.": "音频捕获失败。正在自动重试。",
   "Audio saved": "音频已保存",
   "Automatic": "自动",
   "Back": "返回",
@@ -601,5 +602,7 @@
   "Silence {name} in this part": "在此部分静音 {name}",
   "Split here": "在此分割",
   "Start the clip here": "剪辑从此开始",
-  "Timeline": "时间线"
+  "Timeline": "时间线",
+  "Collapse sidebar": "收起侧边栏",
+  "Expand sidebar": "展开侧边栏"
 }

@@ -61,6 +61,7 @@
   const TRAY = "M3.5 12v2a2.5 2.5 0 0 0 2.5 2.5h8a2.5 2.5 0 0 0 2.5-2.5v-2";
 
   const PATHS: Record<string, string> = {
+    sidebar: box(3, 3.5, 14, 13, 3) + "M8 3.5v13",
     clips: box(3, 3.5, 14, 13, 3) + soft([[8.5, 7.5], [12.5, 10], [8.5, 12.5]], 0.9),
     screenshots: FRAME + ring(10, 10, 2.5),
     sessions: ring(10, 10, 6.5) + ring(10, 10, 2.5),

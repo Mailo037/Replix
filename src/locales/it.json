@@ -102,6 +102,7 @@
   "Another program already uses this. Pick a different one.": "Un altro programma la usa già. Scegline un'altra.",
   "App to record": "App da registrare",
   "Appearance": "Aspetto",
+  "Audio capture failed. Retrying automatically.": "Acquisizione audio non riuscita. Nuovo tentativo automatico in corso.",
   "Audio saved": "Audio salvato",
   "Automatic": "Automatico",
   "Back": "Indietro",
@@ -629,5 +630,7 @@
   "Silence {name} in this part": "Silenzia {name} in questa parte",
   "Split here": "Dividi qui",
   "Start the clip here": "Fai iniziare la clip qui",
-  "Timeline": "Timeline"
+  "Timeline": "Timeline",
+  "Collapse sidebar": "Comprimi barra laterale",
+  "Expand sidebar": "Espandi barra laterale"
 }

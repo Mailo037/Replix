@@ -16,10 +16,10 @@ Success: saving a clip takes one key press, and finding and cleaning it up takes
 
 ## Brand Personality
 
-Lively, playful, unobtrusive. Small animations and a bit of character, like Hamstr, while the tool itself disappears into the task.
+Calm and precise. Graphite is the default background. Use a restrained accent for actions and keep recording state easy to read.
 
 References:
-- Hamstr: calm dark surfaces, one accent, ASCII only as an accent.
+- Hamstr: calm dark surfaces and one accent.
 - Raycast / Linear: minimal and fast, controls only where they are needed.
 - Apple Photos / macOS: the library is a grid of pictures, editing opens on top of it.
 

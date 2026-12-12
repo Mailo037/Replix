@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { raster } from "./lib/ascii";
   import { store } from "./lib/store.svelte";
   import Editor from "./components/Editor.svelte";
   import FfmpegSetup from "./components/FfmpegSetup.svelte";
@@ -15,10 +14,6 @@
   import { importPaths } from "./lib/importing";
   import { t } from "./lib/i18n.svelte";
 
-  /** Lines in the field, each 16 px high: the field is taller than the space it fills. */
-  const ROWS = 34;
-  // The field twice over: it drifts up by one field and starts again, with no seam.
-  const field = raster(260, ROWS).repeat(2);
   let error = $state<string | null>(null);
 
   /** Files from Explorer are being dragged over the window. */
@@ -49,9 +44,6 @@
 </script>
 
 <div class="shell">
-  <!-- Moved by the compositor, smoothly: the drift costs the page no layout and no repaint. -->
-  <div class="raster" aria-hidden="true"><pre style:--field="{ROWS * 16}px" style:--drift="{ROWS * 16 * 1.5}s">{field}</pre></div>
-
   <TitleBar />
 
   <div class="body">
@@ -60,7 +52,7 @@
     {:else if store.settings && !store.settings.onboarded}
       <Onboarding />
     {:else}
-      {#if !focused()}
+      {#if store.view.name === "library"}
         <Sidebar />
       {/if}
       <main>
@@ -129,39 +121,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-  }
-  .raster {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 440px;
-    pointer-events: none;
-  }
-  .raster {
-    overflow: hidden;
-    opacity: 0.22;
-    mask-image: linear-gradient(to bottom, #000, transparent);
-  }
-  .raster pre {
-    margin: 0;
-    font-family: var(--mono);
-    font-size: 11px;
-    line-height: 16px;
-    color: var(--ghost);
-    will-change: transform;
-    /* Up by one field in a steady glide, a pixel every second and a half, then from the
-       start again, which looks the same. Reduced motion keeps it still. */
-    animation: drift var(--drift) linear infinite;
-  }
-  @keyframes drift {
-    to {
-      transform: translateY(calc(-1 * var(--field)));
-    }
-  }
-  /* Without the focus, perhaps beside a game, it stands still and the page draws nothing. */
-  :global(.resting) .raster pre {
-    animation-play-state: paused;
   }
   .body {
     position: relative;

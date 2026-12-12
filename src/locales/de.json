@@ -76,6 +76,7 @@
   "Another program already uses this. Pick a different one.": "Ein anderes Programm verwendet das bereits. Wähle ein anderes.",
   "App to record": "Aufzunehmende App",
   "Appearance": "Darstellung",
+  "Audio capture failed. Retrying automatically.": "Tonaufnahme fehlgeschlagen. Replix versucht es automatisch erneut.",
   "Audio saved": "Audio gespeichert",
   "Automatic": "Automatisch",
   "Back": "Zurück",
@@ -622,5 +623,7 @@
   "Silence {name} in this part": "{name} in diesem Teil stummschalten",
   "Split here": "Hier teilen",
   "Start the clip here": "Clip hier beginnen lassen",
-  "Timeline": "Zeitleiste"
+  "Timeline": "Zeitleiste",
+  "Collapse sidebar": "Seitenleiste einklappen",
+  "Expand sidebar": "Seitenleiste ausklappen"
 }

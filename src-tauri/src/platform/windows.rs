@@ -468,6 +468,17 @@ pub fn show_passive(window: &tauri::WebviewWindow) {
     }
 }
 
+/// ShowWindow bypasses Tauri's visibility flag. Tauri would skip hiding a window it
+/// still believes is hidden, leaving an empty rectangle that intercepts clicks.
+pub fn hide_passive(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+    let handle = window.hwnd()?;
+    unsafe {
+        let _ = ShowWindow(hwnd(handle.0 as u64), SW_HIDE);
+    }
+    Ok(())
+}
+
 /// The toast window as built: `show_passive` keeps it from taking focus each time it shows.
 pub fn passive<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
     builder: tauri::WebviewWindowBuilder<'a, R, M>,
