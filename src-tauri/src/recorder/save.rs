@@ -26,6 +26,8 @@ static STORAGE_LIMIT_LOCK: Mutex<()> = parking_lot::const_mutex(());
 
 struct Rendered<'a> {
     source: &'a Path,
+    /// A live session has already been measured to place its privacy masks.
+    measured: Option<ffmpeg::MediaInfo>,
     length: f64,
     skipped: f64,
     tracks: Vec<Track>,
@@ -157,6 +159,8 @@ pub(super) struct SaveJob {
     /// Seconds to skip at the start of the joined segments, and the length to keep.
     pub trim_to: Option<(f64, f64)>,
     pub duration: f64,
+    /// A clip saved from a stalled capture can be missing its last moments.
+    pub missing_end: bool,
     pub fps: u32,
     pub clips_dir: PathBuf,
     pub limit_gb: u32,
@@ -200,6 +204,9 @@ impl SaveJob {
                     self.name,
                     library::format_duration(meta.duration)
                 );
+                if self.missing_end {
+                    detail.push_str(&format!("\n{}", tr("The capture stopped delivering pictures.")));
+                }
                 if meta.tracks.len() < self.tracks.len() {
                     let warning = if meta.tracks.is_empty() {
                         tr("Audio was unavailable. This recording was saved without sound.")
@@ -251,6 +258,7 @@ impl SaveJob {
         let result = (|| {
             let Rendered {
                 mut source,
+                mut measured,
                 length,
                 skipped,
                 tracks,
@@ -261,10 +269,14 @@ impl SaveJob {
             if !hide.is_empty() {
                 self.black_out(source, &hidden, &graph, &hide, length, &tracks).context(tr("Could not hide a program kept out of recordings, so the clip was not saved"))?;
                 source = &hidden;
+                measured = None;
             }
             // The recording is finished; a probe that fails (a busy drive) only costs the
             // details it would add, never the clip. A later scan fills them in.
-            let probed = ffmpeg::probe(source);
+            let probed = measured.map_or_else(|| ffmpeg::probe(source), Ok);
+            if self.kind == Kind::Clip && probed.as_ref().is_ok_and(|i| i.width == 0 || i.height == 0 || i.duration <= 0.0) {
+                anyhow::bail!("{}", tr("The capture stopped delivering pictures."));
+            }
             let unread = probed.is_err();
             let info = probed.unwrap_or_else(|e| {
                 log::warn!("could not read the saved recording back: {e:#}");
@@ -398,10 +410,11 @@ impl SaveJob {
                 let dir = file.parent().unwrap_or(Path::new("."));
                 let slots = remux(dir, Source::File(file), &tracks, None, joined, Stream { seconds: self.duration, fps: self.fps, format: self.format })?;
                 // A file that broke off does not say how long it is; the copy does.
-                let length = ffmpeg::probe(joined).map(|i| i.duration).ok().filter(|d| *d > 0.0);
+                let measured = ffmpeg::probe(joined).ok().filter(|i| i.duration > 0.0);
                 return Ok(Rendered {
                     source: joined,
-                    length: length.unwrap_or(self.duration),
+                    length: measured.as_ref().map_or(self.duration, |i| i.duration),
+                    measured,
                     skipped: 0.0,
                     tracks: retained_tracks(&self.tracks, &slots),
                 });
@@ -430,6 +443,7 @@ impl SaveJob {
                 Ok(slots) => {
                     return Ok(Rendered {
                         source: trimmed,
+                        measured: None,
                         length: trim.1,
                         skipped: trim.0,
                         tracks: retained_tracks(&self.tracks, &slots),
@@ -445,6 +459,7 @@ impl SaveJob {
         let slots = remux(joined, None)?;
         Ok(Rendered {
             source: joined,
+            measured: None,
             length: self.duration,
             skipped: 0.0,
             tracks: retained_tracks(&self.tracks, &slots),

@@ -124,6 +124,28 @@ impl Segment {
     }
 }
 
+pub(super) fn next_segment(done: &VecDeque<Segment>) -> u64 {
+    done.back().map_or(0, |s| s.index + 1)
+}
+
+/// A driver may cut later or earlier than requested. Keep the requested time plus
+/// the encoder's margin even when the segments are not exactly two seconds long.
+fn buffer_floor(done: &VecDeque<Segment>, seconds: u32) -> Option<u64> {
+    let cutoff = done.back()?.end - f64::from(seconds) - 6.0;
+    let first = done.partition_point(|s| s.end <= cutoff);
+    done.get(first).map(|s| s.index)
+}
+
+fn keyframe_args(codec: &str) -> Vec<String> {
+    let mut args = vec!["-force_key_frames".into(), format!("expr:gte(t,n_forced*{SEGMENT_SECONDS})")];
+    // NVENC otherwise gives us ordinary I-frames. The segmenter waits for an IDR,
+    // which can be 250 frames away even when we asked for a cut every two seconds.
+    if matches!(codec, "h264_nvenc" | "hevc_nvenc") {
+        args.extend(["-forced-idr".into(), "1".into()]);
+    }
+    args
+}
+
 /// Where the windows of programs kept out of recordings were on the recorded screen, from
 /// one look to the last look that found them the same. Empty once they are gone.
 #[derive(Debug, Clone, PartialEq)]
@@ -221,11 +243,12 @@ impl Pipeline {
         let kbps = encoder::bitrate(settings.quality.video_kbps(), picture_size(&target), settings.fps, encoder.format);
         args.extend(encoder::args(encoder, kbps));
         args.extend(ffmpeg::aac("a", 160));
+        args.extend(keyframe_args(encoder.codec));
         args.extend(
             [
-                "-force_key_frames", "expr:gte(t,n_forced*2)", "-max_muxing_queue_size",
+                "-max_muxing_queue_size",
                 // Timestamps run on across segments, so a save can read them back to back as one stream.
-                "1024", "-f", "segment", "-segment_time", "2", "-segment_format", "mpegts", "-segment_list_type",
+                "1024", "-f", "segment", "-segment_time", &SEGMENT_SECONDS.to_string(), "-segment_format", "mpegts", "-segment_list_type",
                 "csv", "-segment_list",
             ]
             .map(String::from),
@@ -317,12 +340,11 @@ impl Pipeline {
         self.router.stop();
     }
 
-    /// Completed segments in order, plus the index of the one being written.
-    pub fn segments(&mut self) -> (&VecDeque<Segment>, Option<u64>) {
+    /// Only complete lines count. The next file may not exist yet at a segment boundary.
+    pub fn refresh_segments(&mut self) {
         let list = self.dir.0.join("list.csv");
-        // FFmpeg adds a line every two seconds, and this is asked several times a tick. Most
-        // looks find nothing new, and checking the size costs a fraction of opening the file
-        // to read (which a virus scanner may look at each time).
+        // FFmpeg adds a line every two seconds. Checking the size first saves opening
+        // the file (and possibly triggering a virus scan) when nothing changed.
         if std::fs::metadata(&list).is_ok_and(|m| m.len() > self.list_offset) {
             if let Ok(mut file) = std::fs::File::open(&list) {
                 if file.seek(SeekFrom::Start(self.list_offset)).is_ok() {
@@ -330,9 +352,6 @@ impl Pipeline {
                 }
             }
         }
-        let next = self.segments.back().map(|s| s.index + 1).unwrap_or(0);
-        let current = self.dir.0.join(segment_name(next)).exists().then_some(next);
-        (&self.segments, current)
     }
 
     fn read_segments(&mut self, mut reader: impl BufRead) {
@@ -361,10 +380,7 @@ impl Pipeline {
     /// and forgets markers and private stretches from before what is left.
     pub fn trim(&mut self, buffer_seconds: u32) {
         self.pins.retain(|pin| pin.strong_count() > 0);
-        let (done, _) = self.segments();
-        let keep = ((buffer_seconds as f64 + 6.0) / SEGMENT_SECONDS).ceil() as usize;
-        if done.len() > keep {
-            let mut floor = done[done.len() - keep].index;
+        if let Some(mut floor) = buffer_floor(&self.segments, buffer_seconds) {
             if let Some(s) = &self.session {
                 // What is in the session's file no longer has to stay in the buffer.
                 floor = floor.min(s.live.as_ref().map_or(s.first, Live::written));
@@ -414,7 +430,6 @@ impl Pipeline {
     /// Hands the session's file the segments completed since the last look, and keeps its
     /// journal up to date. False once the file can take no more.
     pub fn feed_session(&mut self) -> bool {
-        self.segments();
         let now = self.now();
         let Some(session) = self.session.as_mut() else { return true };
         let Some(live) = session.live.as_mut() else { return true };
@@ -459,7 +474,11 @@ impl Pipeline {
                 self.grew = Instant::now();
             }
         }
-        self.steady && self.grew.elapsed() > STALL
+        // An idle app may legitimately send no frames. If a clip has waited its
+        // full timeout after a long silence, give capture a fresh start. Leave an
+        // ongoing session intact and let a minimised window come back on its own.
+        let missed_clip = self.session.is_none() && self.pending.iter().any(|c| Instant::now() >= c.deadline);
+        (self.steady || missed_clip) && self.grew.elapsed() > STALL
     }
 }
 
@@ -577,6 +596,30 @@ pub(super) fn private_masks(looks: &[Look], from: f64, to: f64, now: f64) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nvenc_forces_independently_decodable_segment_starts() {
+        for codec in ["h264_nvenc", "hevc_nvenc"] {
+            assert_eq!(keyframe_args(codec), ["-force_key_frames", "expr:gte(t,n_forced*2)", "-forced-idr", "1"]);
+        }
+        assert_eq!(keyframe_args("libx264"), ["-force_key_frames", "expr:gte(t,n_forced*2)"]);
+    }
+
+    #[test]
+    fn retention_uses_recorded_time_for_both_long_and_short_segments() {
+        let floor = |duration: f64| {
+            let done = (0..50).map(|index| Segment {
+                index,
+                start: index as f64 * duration,
+                end: (index + 1) as f64 * duration,
+            }).collect();
+            buffer_floor(&done, 30)
+        };
+        assert_eq!(floor(2.0), Some(32));
+        assert_eq!(floor(250.0 / 60.0), Some(41));
+        assert_eq!(floor(1.0), Some(14));
+        assert_eq!(floor(0.5), Some(0));
+    }
 
     const A: Area = Area { left: 0.1, top: 0.1, right: 0.3, bottom: 0.4 };
     const B: Area = Area { left: 0.5, top: 0.2, right: 0.7, bottom: 0.5 };

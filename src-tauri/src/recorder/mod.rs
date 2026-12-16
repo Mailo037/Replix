@@ -11,6 +11,7 @@ mod pipeline;
 mod save;
 mod session;
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -54,6 +55,8 @@ pub(crate) fn is_live_file(path: &std::path::Path) -> bool {
 
 /// A locked screen or a sleeping graphics adapter can make every encoder test fail.
 const ENCODER_RETRY: Duration = Duration::from_secs(60);
+/// One full segment plus time for the encoder and drive to catch up.
+const CLIP_WAIT: f64 = SEGMENT_SECONDS + 4.0;
 
 type EncoderResult = (Vec<&'static Encoder>, bool);
 type EncoderProbe = std::thread::JoinHandle<EncoderResult>;
@@ -144,9 +147,32 @@ const LONGEST_AGO: f64 = 300.0;
 /// How close, in seconds, a page's time has to be to a marker's to name it.
 const SAME_MARKER: f64 = 0.01;
 
-struct PendingClip {
-    /// Stream time of the key press, where the clip ends.
+/// The interval requested at the key press. It stays put even if the encoder
+/// falls behind or the clip length changes while the save waits.
+struct ClipWindow {
     end: f64,
+    seconds: u32,
+}
+
+impl ClipWindow {
+    fn start(&self) -> f64 {
+        self.end - f64::from(self.seconds)
+    }
+
+    fn segments<'a>(&self, done: &'a VecDeque<Segment>) -> impl Iterator<Item = &'a Segment> {
+        let (start, end) = (self.start(), self.end);
+        done.iter().filter(move |s| s.end > start && s.start < end && s.start < s.end)
+    }
+
+    /// Reserve the next index if nothing has closed yet, including between files.
+    fn first<'a>(&self, done: &'a VecDeque<Segment>) -> (u64, Option<&'a Segment>) {
+        let completed = self.segments(done).next();
+        (completed.map_or_else(|| pipeline::next_segment(done), |s| s.index), completed)
+    }
+}
+
+struct PendingClip {
+    window: ClipWindow,
     pressed: u64,
     deadline: Instant,
     pin: Arc<u64>,
@@ -289,6 +315,7 @@ impl Worker {
                     name: journal.game,
                     trim_to: None,
                     duration: seconds,
+                    missing_end: false,
                     fps: if journal.fps > 0 { journal.fps } else { settings.fps },
                     clips_dir: settings.clips_dir.clone(),
                     limit_gb: settings.storage_limit_gb,
@@ -368,7 +395,7 @@ impl Worker {
             CaptureSource::Screen => {
                 // A display that was unplugged falls back to the main one.
                 let index = self.settings.monitor;
-                let index = if (index as usize) < platform::monitors().len() { index } else { 0 };
+                let index = if index == 0 || (index as usize) < platform::monitors().len() { index } else { 0 };
                 Some(Target::Monitor { index })
             }
             CaptureSource::Game => {
@@ -461,6 +488,12 @@ impl Worker {
             if !p.alive() {
                 failed = Some(p.last_error());
             } else {
+                p.refresh_segments();
+                if p.stalled() {
+                    failed = Some(tr("The capture stopped delivering pictures."));
+                }
+            }
+            if failed.is_none() {
                 Self::finish_clips(&self.app, &self.settings, p, false);
                 if !p.feed_session() {
                     // The session's file takes no more: a full or lost drive. What is in
@@ -487,9 +520,7 @@ impl Worker {
                     }
                     p.last_poll = Instant::now();
                 }
-                if p.stalled() {
-                    failed = Some(tr("The capture stopped delivering pictures."));
-                } else if p.started.elapsed() > health::HEALTHY {
+                if p.started.elapsed() > health::HEALTHY {
                     self.health.ran_well(p.encoder.id);
                 }
             }
@@ -579,25 +610,23 @@ impl Worker {
             sound::play(&self.app, Chime::Refused);
             return;
         };
-        let seconds = p.settings.buffer_seconds as f64;
         // The last second or so before the key press is still in the encoder, and the segment
         // holding it is not complete yet. The clip waits for it rather than ending early.
         // Stream time starts a little after launch, so this end lands just after the press.
-        let end = p.now();
-        let (done, current) = p.segments();
-        let Some(first) = done.iter().find(|s| s.end > end - seconds).map(|s| s.index).or(current) else {
-            let (title, detail) = save::nothing_yet();
-            crate::toast(&self.app, &title, &detail);
-            sound::play(&self.app, Chime::Refused);
-            return;
-        };
-        // No preview from the buffer while a kept-out program may be in it.
-        let preview = (!p.private_near(end - seconds, end)).then(|| p.dir.0.join(segment_name(first)));
-        let placeholder = Placeholder::announce(&self.app, Kind::Clip, &p.target.label(), seconds, preview);
+        let window = ClipWindow { end: p.now(), seconds: p.settings.buffer_seconds };
+        let pressed = audio::now_ms();
+        p.refresh_segments();
+        // Pin even the first segment before FFmpeg has opened it. Only a finished,
+        // unmasked segment can supply a preview.
+        let (first, completed) = window.first(&p.segments);
+        let preview = completed
+            .filter(|s| !p.private_near(s.start, s.end.max(window.end)))
+            .map(|s| p.dir.0.join(segment_name(s.index)));
+        let placeholder = Placeholder::announce(&self.app, Kind::Clip, &p.target.label(), f64::from(window.seconds), preview);
         let pending = PendingClip {
-            end,
-            pressed: audio::now_ms(),
-            deadline: Instant::now() + Duration::from_secs_f64(SEGMENT_SECONDS + 4.0),
+            window,
+            pressed,
+            deadline: Instant::now() + Duration::from_secs_f64(CLIP_WAIT),
             pin: p.pin(first),
             placeholder,
         };
@@ -608,39 +637,52 @@ impl Worker {
 
     /// Saves the clips whose end has been written, or all of them once the capture stopped.
     fn finish_clips(app: &AppHandle, settings: &Settings, p: &mut Pipeline, all: bool) {
-        let seconds = p.settings.buffer_seconds as f64;
-        let (done, _) = p.segments();
-        let written = done.back().map_or(f64::MIN, |s| s.end);
+        if p.pending.is_empty() {
+            return;
+        }
+        let written = p.segments.back().map_or(0.0, |s| s.end);
         let now = Instant::now();
         let stream_now = p.now();
         let (ready, waiting) = std::mem::take(&mut p.pending)
             .into_iter()
-            .partition::<Vec<_>, _>(|c| all || written >= c.end || now >= c.deadline);
+            .partition::<Vec<_>, _>(|c| all || written >= c.window.end || now >= c.deadline);
         p.pending = waiting;
         for clip in ready {
             // Without the segment holding the press, the clip ends with what was written.
-            let end = clip.end.min(written);
-            let start = end - seconds;
-            let picked: Vec<&Segment> =
-                p.segments.iter().filter(|s| s.index >= *clip.pin && s.end > start && s.start < end).collect();
-            let (Some(first), Some(last)) = (picked.first(), picked.last()) else {
-                let (title, detail) = save::nothing_yet();
+            let start = clip.window.start();
+            let mut picked = clip.window.segments(&p.segments).filter(|s| s.index >= *clip.pin);
+            let Some(first) = picked.next() else {
+                let (title, detail) = if p.segments.is_empty() && stream_now < CLIP_WAIT {
+                    save::nothing_yet()
+                } else {
+                    log::warn!("no video in requested interval {start:.2}..{:.2}, written through {written:.2}", clip.window.end);
+                    (tr("Nothing to save"), tr("The capture stopped delivering pictures."))
+                };
                 crate::toast(app, &title, &detail);
+                sound::play(app, Chime::Refused);
                 clip.placeholder.finish(None);
                 continue;
             };
+            let mut until = first.end;
+            let mut segments = vec![first.index];
+            for segment in picked {
+                until = segment.end;
+                segments.push(segment.index);
+            }
+            let end = clip.window.end.min(until);
             let skip = (start - first.start).max(0.0);
             let length = end - first.start - skip;
-            let trim = skip > 0.1 || last.end - end > 0.1;
-            let (origin, until) = (first.start, last.end);
+            let trim = skip > 0.1 || until - end > 0.1;
+            let origin = first.start;
             let job = SaveJob {
                 app: app.clone(),
-                footage: Footage::Buffer { dir: p.dir.clone(), segments: picked.iter().map(|s| s.index).collect(), _pin: clip.pin },
-                tracks: p.router.tracks_between(clip.pressed.saturating_sub((seconds as u64 + 2) * 1000), clip.pressed),
+                footage: Footage::Buffer { dir: p.dir.clone(), segments, _pin: clip.pin },
+                tracks: p.router.tracks_between(clip.pressed.saturating_sub((u64::from(clip.window.seconds) + 2) * 1000), clip.pressed),
                 kind: Kind::Clip,
                 name: p.target.label(),
                 trim_to: trim.then_some((skip, length)),
                 duration: until - origin,
+                missing_end: clip.window.end - end > SEGMENT_SECONDS,
                 fps: p.settings.fps,
                 clips_dir: settings.clips_dir.clone(),
                 limit_gb: settings.storage_limit_gb,
@@ -659,6 +701,7 @@ impl Worker {
 
     /// Saves what a capture that just stopped still owes.
     fn finish_saves(app: &AppHandle, settings: &Settings, p: &mut Pipeline) {
+        p.refresh_segments();
         Self::finish_clips(app, settings, p, true);
         Self::finish_session(app, settings, p);
     }
@@ -670,11 +713,11 @@ impl Worker {
             return;
         };
         sound::play(&self.app, Chime::Done);
+        p.refresh_segments();
         if p.session.is_some() {
             Self::finish_session(&self.app, &self.settings, p);
         } else {
-            let (done, current) = p.segments();
-            let first = current.unwrap_or_else(|| done.back().map(|s| s.index + 1).unwrap_or(0));
+            let first = pipeline::next_segment(&p.segments);
             // Written straight into the clips folder while it runs. If that cannot start,
             // the session is kept in the buffer and saved when it ends.
             let file = library::new_path(&self.settings.clips_dir, &p.target.label(), session::LIVE_EXT, Some("Session"));
@@ -738,8 +781,7 @@ impl Worker {
             return;
         }
         let stream_now = p.now();
-        let (done, _) = p.segments();
-        let segments: Vec<Segment> = done.iter().filter(|s| s.index >= first).cloned().collect();
+        let segments: Vec<Segment> = p.segments.iter().filter(|s| s.index >= first).cloned().collect();
         let duration = segments.iter().map(Segment::duration).sum();
         let (Some(head), Some(tail)) = (segments.first(), segments.last()) else {
             crate::toast(app, &tr("Nothing to save yet"), &tr("The session has no completed recording segments."));
@@ -759,6 +801,7 @@ impl Worker {
             name,
             trim_to: None,
             duration,
+            missing_end: false,
             fps: p.settings.fps,
             clips_dir: settings.clips_dir.clone(),
             limit_gb: settings.storage_limit_gb,
@@ -779,7 +822,6 @@ impl Worker {
     /// and it becomes an MP4 in the library.
     fn finish_live(app: &AppHandle, settings: &Settings, p: &mut Pipeline, since: u64, mut live: Live) {
         let stream_now = p.now();
-        p.segments();
         if !live.failed() {
             live.feed(&p.segments);
         }
@@ -809,6 +851,7 @@ impl Worker {
             name,
             trim_to: None,
             duration: live.seconds(),
+            missing_end: false,
             fps: p.settings.fps,
             clips_dir: settings.clips_dir.clone(),
             limit_gb: settings.storage_limit_gb,
@@ -1010,6 +1053,43 @@ fn change_marks(markers: &mut Vec<library::Marker>, start: f64, now: f64, change
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_save_before_the_first_file_opens_waits_for_that_file() {
+        let clip = ClipWindow { end: 0.8, seconds: 30 };
+        let mut done = VecDeque::new();
+        let (pin, preview) = clip.first(&done);
+        assert_eq!(pin, 0);
+        assert!(preview.is_none());
+        done.push_back(Segment { index: 0, start: 0.0, end: 2.0 });
+        assert_eq!(clip.segments(&done).next().unwrap().index, pin);
+    }
+
+    #[test]
+    fn successive_saves_keep_their_own_intervals_across_a_segment_boundary() {
+        let mut done: VecDeque<_> = (0..5)
+            .map(|index| Segment { index, start: index as f64 * 2.0, end: index as f64 * 2.0 + 2.0 })
+            .collect();
+        let first = ClipWindow { end: 10.0, seconds: 6 };
+        let second = ClipWindow { end: 12.0, seconds: 4 };
+        assert_eq!(first.first(&done).0, 2);
+        assert_eq!(second.first(&done).0, 4);
+        done.push_back(Segment { index: 5, start: 10.0, end: 12.0 });
+        let indices = |c: &ClipWindow| c.segments(&done).map(|s| s.index).collect::<Vec<_>>();
+        assert_eq!(indices(&first), [2, 3, 4]);
+        assert_eq!(indices(&second), [4, 5]);
+    }
+
+    #[test]
+    fn a_stalled_capture_never_substitutes_an_older_interval() {
+        let mut done = VecDeque::from([Segment { index: 109, start: 218.0, end: 220.0 }]);
+        let clip = ClipWindow { end: 250.0, seconds: 30 };
+        assert_eq!(clip.first(&done).0, 110);
+        assert!(clip.segments(&done).next().is_none());
+        done.push_back(Segment { index: 110, start: 220.0, end: 222.0 });
+        assert_eq!(clip.segments(&done).count(), 1);
+        assert_eq!(clip.first(&done).0, 110);
+    }
 
     /// The page marks a moment late, names it, and takes one away; times on the page count
     /// from the session's start, in the recorder from the stream's.

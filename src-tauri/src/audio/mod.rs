@@ -362,6 +362,9 @@ pub struct Router {
     writers: Vec<(String, JoinHandle<()>)>,
     writer_stop: Arc<AtomicBool>,
     game_key: Option<String>,
+    /// Apps already reported as waiting for a slot. A long game can otherwise
+    /// fill the whole log with the same message every two seconds.
+    waiting: HashSet<String>,
     /// How long a slot stays with an app that went quiet for good.
     keep_for: Duration,
     pub hold: bool,
@@ -389,7 +392,7 @@ impl Router {
             slots.push(Slot { ring, current: None, history: Vec::new() });
         }
         let mic = record_mic.then_some(total - 1);
-        Ok((Self { slots, mic, mic_device, writers, writer_stop, game_key: None, keep_for, hold: false }, paths))
+        Ok((Self { slots, mic, mic_device, writers, writer_stop, game_key: None, waiting: HashSet::new(), keep_for, hold: false }, paths))
     }
 
     fn assign(&mut self, slot: usize, key: String, name: String, exe: Option<String>, kind: TrackKind, source: Source) {
@@ -427,8 +430,10 @@ impl Router {
     pub fn poll(&mut self, excluded: &[String]) -> Vec<TrackKind> {
         // In screen mode slot 0 already holds every sound, so separate app tracks would
         // only duplicate it. They still help there: muting Discord needs its own track.
-        let processes = platform::processes();
-        let mut seen: HashSet<String> = HashSet::new();
+        // No app audio to route means no need to enumerate every process.
+        let processes = std::cell::LazyCell::new(platform::processes);
+        let mut seen = HashSet::new();
+        let mut waiting = HashSet::new();
         let own = std::process::id();
         for (pid, active) in audio_sessions() {
             if pid == 0 || pid == own || processes.get(&pid).is_some_and(|p| p.parent == own) {
@@ -440,25 +445,28 @@ impl Router {
                 continue;
             }
             let Some(entry) = processes.get(&root) else { continue };
-            let key = entry.exe_lower.clone();
-            if Some(&key) == self.game_key.as_ref() || key == "audiodg.exe" || excluded.contains(&key) {
+            let key = &entry.exe_lower;
+            if Some(key) == self.game_key.as_ref() || key == "audiodg.exe" || excluded.contains(key) {
                 continue;
             }
-            seen.insert(key.clone());
-            let taken = self.slots.iter().any(|s| s.current.as_ref().is_some_and(|a| a.key == key));
+            seen.insert(key.as_str());
+            let taken = self.slots.iter().any(|s| s.current.as_ref().is_some_and(|a| &a.key == key));
             if taken || !active {
                 continue;
             }
             let free = (1..=APP_SLOTS).find(|&i| self.slots[i].current.is_none());
             let Some(slot) = free else {
-                log::info!("no free audio slot for {key}");
+                if waiting.insert(key.clone()) && !self.waiting.contains(key) {
+                    log::info!("no free audio slot for {key}");
+                }
                 continue;
             };
             let path = platform::process_path(root);
             let name = path.as_deref().map(platform::app_name).unwrap_or_else(|| entry.exe.clone());
             log::info!("audio track {slot}: {name} ({key}, pid {root})");
-            self.assign(slot, key, name, path, TrackKind::App, Source::Process(root));
+            self.assign(slot, key.clone(), name, path, TrackKind::App, Source::Process(root));
         }
+        self.waiting = waiting;
         for i in 1..=APP_SLOTS {
             let keep_for = self.keep_for;
             let hold = self.hold;
@@ -468,7 +476,7 @@ impl Router {
                 slot.release();
                 continue;
             }
-            if seen.contains(&a.key) {
+            if seen.contains(a.key.as_str()) {
                 a.gone_since = None;
                 continue;
             }
@@ -632,6 +640,7 @@ mod tests {
             ],
             writer_stop: Arc::new(AtomicBool::new(false)),
             game_key: None,
+            waiting: HashSet::new(),
             keep_for: Duration::ZERO,
             hold: false,
         };
