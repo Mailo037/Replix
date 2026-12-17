@@ -17,10 +17,11 @@
   function drag(kind: "start" | "end" | "head", e: PointerEvent) {
     if (!lane) return;
     const strip = lane;
+    const rect = strip.getBoundingClientRect();
     follow(
       e,
       (ev) => {
-        const at = timeAt(strip, ev.clientX, ed.duration);
+        const at = timeAt(strip, ev.clientX, ed.duration, rect);
         if (kind === "start") {
           ed.setStart(at);
           ed.seek(ed.trimStart);
@@ -48,7 +49,7 @@
       aria-label={t("Position")}
       aria-valuemin={0}
       aria-valuemax={ed.duration}
-      aria-valuenow={ed.current}
+      aria-valuenow={Math.round(ed.current * 10) / 10}
       onpointerdown={(e) => drag("head", e)}
       style:background-image={ed.data.filmstrip && store.visible ? `url("${fileUrl(ed.data.filmstrip)}")` : undefined}
     >

@@ -1,4 +1,4 @@
-//! Clips on disk. Each media file has a hidden `.replix.json` next to it with what
+//! Clips on disk. Each media file has a JSON file in its folder's `.replix` directory with what
 //! the file itself cannot say: the game, the names of the audio tracks, edits.
 
 use std::collections::HashMap;
@@ -210,15 +210,67 @@ pub const IMAGE: &[&str] = &["png", "jpg", "jpeg", "webp"];
 /// Exports go here and stay out of the library.
 pub const EXPORTS: &str = "Exports";
 
-fn sidecar(path: &Path) -> PathBuf {
+const META_DIR: &str = ".replix";
+
+fn legacy_sidecar(path: &Path) -> PathBuf {
     path.with_extension(format!(
         "{}.replix.json",
         path.extension().and_then(|e| e.to_str()).unwrap_or("")
     ))
 }
 
+fn sidecar(path: &Path) -> PathBuf {
+    let old = legacy_sidecar(path);
+    path.with_file_name(META_DIR).join(old.file_name().unwrap_or_default())
+}
+
+fn ensure_meta_dir(path: &Path) -> std::io::Result<()> {
+    let dir = path.with_file_name(META_DIR);
+    match std::fs::create_dir(&dir) {
+        Ok(()) => platform::hide_file(&dir),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && dir.is_dir() => {}
+        Err(e) => return Err(e),
+    }
+    Ok(())
+}
+
+type MetaStamp = (u64, Option<std::time::SystemTime>);
+
+/// Light sidecar cache for `scan()`, keyed by sidecar path and validated by
+/// `(file_len, modified_time)`. Stores library-stripped metadata (without base64 text
+/// overlay PNGs) so warm rescans avoid both disk I/O and cloning large PNG payloads.
+static SCAN_CACHE: std::sync::LazyLock<parking_lot::Mutex<HashMap<PathBuf, (MetaStamp, Meta)>>> =
+    std::sync::LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
+
+fn read_meta_for_scan(path: &Path, stamps: &HashMap<PathBuf, MetaStamp>) -> Option<Meta> {
+    let mut file = sidecar(path);
+    let stamp = if let Some(&stamp) = stamps.get(&file) {
+        stamp
+    } else {
+        let old = legacy_sidecar(path);
+        let stamp = *stamps.get(&old)?;
+        // Only move files belonging to a clip. A concurrent edit may already have
+        // written the new copy. On read-only drives keep using the old one.
+        let _held = META_LOCK.lock();
+        if !file.exists() && ensure_meta_dir(path).and_then(|()| std::fs::rename(&old, &file)).is_err() {
+            file = old;
+        }
+        stamp
+    };
+    if let Some(meta) = SCAN_CACHE.lock().get(&file).filter(|(s, _)| *s == stamp).map(|(_, m)| m.clone()) {
+        return Some(meta);
+    }
+    let text = std::fs::read_to_string(&file).ok()?;
+    let mut meta: Meta = serde_json::from_str(&text).ok()?;
+    strip_library_draft(&mut meta);
+    SCAN_CACHE.lock().insert(file, (stamp, meta.clone()));
+    Some(meta)
+}
+
 pub fn read_meta(path: &Path) -> Option<Meta> {
-    let text = std::fs::read_to_string(sidecar(path)).ok()?;
+    let text = std::fs::read_to_string(sidecar(path))
+        .or_else(|_| std::fs::read_to_string(legacy_sidecar(path)))
+        .ok()?;
     serde_json::from_str(&text).ok()
 }
 
@@ -234,6 +286,7 @@ pub fn write_meta(path: &Path, meta: &Meta) -> std::io::Result<()> {
     let file = sidecar(path);
     let text = serde_json::to_string_pretty(meta)?;
     let _held = META_LOCK.lock();
+    ensure_meta_dir(path)?;
     // Hidden files cannot be overwritten in place on Windows. The new one is written next
     // to it and renamed over it, so a reader never finds the sidecar missing and a failed
     // write leaves the old one as it was. The temp file is always created new, never opened
@@ -255,12 +308,19 @@ pub fn write_meta(path: &Path, meta: &Meta) -> std::io::Result<()> {
     });
     if written.is_err() {
         let _ = std::fs::remove_file(&temp);
+    } else {
+        let _ = std::fs::remove_file(legacy_sidecar(path));
+        SCAN_CACHE.lock().remove(&file);
     }
     written
 }
 
 pub fn remove_meta(path: &Path) {
-    let _ = std::fs::remove_file(sidecar(path));
+    let _held = META_LOCK.lock();
+    for file in [sidecar(path), legacy_sidecar(path)] {
+        let _ = std::fs::remove_file(&file);
+        SCAN_CACHE.lock().remove(&file);
+    }
 }
 
 pub fn id_for(path: &Path) -> String {
@@ -284,39 +344,69 @@ fn kind_of(path: &Path) -> Option<Kind> {
     }
 }
 
-/// Media files in the clips folder and one level of game folders below it, with their sizes.
-/// On Windows the directory listing already carries type and size, so this costs no extra
-/// file system call per file.
-fn media_files(root: &Path) -> Vec<(PathBuf, u64)> {
-    let mut out = Vec::new();
+struct ScannedDir {
+    files: Vec<(PathBuf, u64)>,
+    sidecars: HashMap<PathBuf, MetaStamp>,
+}
+
+/// Media files and sidecar `(len, modified)` stamps in the clips folder and one level of
+/// game folders below it. On Windows the directory listing already carries type, size and
+/// mtime, so collecting sidecar stamps here costs no extra file system call per file.
+fn scan_dir_entries(root: &Path) -> ScannedDir {
+    let mut out = ScannedDir { files: Vec::new(), sidecars: HashMap::new() };
     let Ok(entries) = std::fs::read_dir(root) else { return out };
     // A link has to be followed to see what it points to.
     let metadata = |entry: &std::fs::DirEntry| match entry.metadata() {
         Ok(m) if m.is_symlink() => std::fs::metadata(entry.path()),
         other => other,
     };
-    let media = |entry: std::fs::DirEntry| {
-        let meta = metadata(&entry).ok().filter(|m| m.is_file())?;
-        let path = entry.path();
-        // A session still being recorded is no library item yet; it grows by the second.
-        if crate::recorder::is_live_file(&path) {
-            return None;
+    let mut visit_file = |entry: std::fs::DirEntry, metadata_only: bool| {
+        let Ok(meta) = metadata(&entry) else { return };
+        if !meta.is_file() {
+            return;
         }
-        kind_of(&path).map(|_| (path, meta.len()))
+        let path = entry.path();
+        if path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(".replix.json")) {
+            out.sidecars.insert(path, (meta.len(), meta.modified().ok()));
+            return;
+        }
+        // A session still being recorded is no library item yet; it grows by the second.
+        if metadata_only || crate::recorder::is_live_file(&path) {
+            return;
+        }
+        if kind_of(&path).is_some() {
+            out.files.push((path, meta.len()));
+        }
     };
+    let mut folders = vec![root.to_path_buf()];
     for entry in entries.flatten() {
         if metadata(&entry).is_ok_and(|m| m.is_dir()) {
-            if entry.file_name() == EXPORTS {
+            if entry.file_name() == EXPORTS || entry.file_name() == META_DIR {
                 continue;
             }
+            folders.push(entry.path());
             if let Ok(inner) = std::fs::read_dir(entry.path()) {
-                out.extend(inner.flatten().filter_map(media));
+                for child in inner.flatten() {
+                    visit_file(child, false);
+                }
             }
-        } else if let Some(file) = media(entry) {
-            out.push(file);
+        } else {
+            visit_file(entry, false);
+        }
+    }
+    for folder in folders {
+        if let Ok(entries) = std::fs::read_dir(folder.join(META_DIR)) {
+            for entry in entries.flatten() {
+                visit_file(entry, true);
+            }
         }
     }
     out
+}
+
+/// Media files in the clips folder and one level of game folders below it, with their sizes.
+fn media_files(root: &Path) -> Vec<(PathBuf, u64)> {
+    scan_dir_entries(root).files
 }
 
 /// Bytes of every clip, screenshot and session, and of the exports.
@@ -489,20 +579,35 @@ pub fn meta_or_describe(path: &Path, root: &Path) -> Meta {
     read_meta(path).unwrap_or_else(|| stand_in(path, root))
 }
 
+/// Strips bulky base64 PNG text-overlay data URLs from a library item's draft before
+/// sending it to the library UI (which only checks whether a draft exists; the editor loads
+/// the full draft with PNGs via `open_editor`).
+pub(crate) fn strip_library_draft(meta: &mut Meta) {
+    if let Some(draft) = meta.draft.as_mut() {
+        for text in &mut draft.texts {
+            text.png.clear();
+        }
+    }
+}
+
 /// Every item, newest first, and whether reading some files had to wait: they are listed
 /// as unread, and a scan once Replix is free again completes them.
 pub fn scan(root: &Path, thumbs: &Path) -> (Vec<Item>, bool) {
     let deferred_before = DEFERRED.load(std::sync::atomic::Ordering::Relaxed);
-    let files = media_files(root);
+    let ScannedDir { files, sidecars } = scan_dir_entries(root);
+    // Prune sidecars belonging to clips that are no longer in this root.
+    if !sidecars.is_empty() {
+        SCAN_CACHE.lock().retain(|k, _| !k.starts_with(root) || sidecars.contains_key(k));
+    }
     // One listing of the thumbnail folder instead of a lookup per item.
     let made: std::collections::HashSet<std::ffi::OsString> = std::fs::read_dir(thumbs)
         .map(|d| d.flatten().map(|e| e.file_name()).collect())
         .unwrap_or_default();
     let describe = |(path, size): &(PathBuf, u64)| {
-        let sidecar = read_meta(path);
+        let sidecar_meta = read_meta_for_scan(path, &sidecars);
         // A file just described without success is not read a second time in this scan.
-        let had_sidecar = sidecar.is_some();
-        let mut meta = sidecar.unwrap_or_else(|| {
+        let had_sidecar = sidecar_meta.is_some();
+        let mut meta = sidecar_meta.unwrap_or_else(|| {
             // Without a sidecar the file is described from itself. While Replix is hidden
             // only from its name and place; the next scan reads the file.
             if !crate::page_visible() {
@@ -527,6 +632,7 @@ pub fn scan(root: &Path, thumbs: &Path) -> (Vec<Item>, bool) {
                 DEFERRED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
         }
+        strip_library_draft(&mut meta);
         let id = id_for(path);
         let name = format!("{id}.jpg");
         Item {
@@ -698,7 +804,7 @@ pub fn enforce_limit(root: &Path, limit_bytes: u64) -> bool {
         }
         if trash::delete(&path).is_ok() {
             changed = true;
-            let _ = std::fs::remove_file(sidecar(&path));
+            remove_meta(&path);
             total = total.saturating_sub(size);
             log::info!("storage limit: moved {} to the recycle bin", path.display());
         }
@@ -709,10 +815,13 @@ pub fn enforce_limit(root: &Path, limit_bytes: u64) -> bool {
 /// The clip and its title, favourite and draft go to the recycle bin together, so a
 /// restore brings all of it back.
 pub fn delete(path: &Path) -> anyhow::Result<()> {
+    let _held = META_LOCK.lock();
     platform::bin::put(path)?;
-    let meta = sidecar(path);
-    if meta.exists() && platform::bin::put(&meta).is_err() {
-        let _ = std::fs::remove_file(&meta);
+    for meta in [sidecar(path), legacy_sidecar(path)] {
+        SCAN_CACHE.lock().remove(&meta);
+        if meta.exists() && platform::bin::put(&meta).is_err() {
+            let _ = std::fs::remove_file(&meta);
+        }
     }
     Ok(())
 }
@@ -720,7 +829,7 @@ pub fn delete(path: &Path) -> anyhow::Result<()> {
 /// Takes clips back out of the recycle bin, with their sidecars; the newest copy of each
 /// if the bin has several. Says how many clips came back.
 pub fn restore(paths: &[PathBuf]) -> anyhow::Result<usize> {
-    let wanted: Vec<PathBuf> = paths.iter().flat_map(|p| [p.clone(), sidecar(p)]).collect();
+    let wanted: Vec<PathBuf> = paths.iter().flat_map(|p| [p.clone(), sidecar(p), legacy_sidecar(p)]).collect();
     let clips = platform::bin::restore(paths, &wanted)?;
     if clips == 0 {
         anyhow::bail!(platform::bin::gone());
@@ -840,6 +949,41 @@ mod tests {
     }
 
     #[test]
+    fn scan_moves_old_metadata_into_each_recording_folder() {
+        let root = temp_dir("move-meta");
+        let game = root.join("Game");
+        std::fs::create_dir_all(&game).unwrap();
+        for folder in [&root, &game] {
+            let clip = folder.join("clip.mp4");
+            std::fs::write(&clip, b"").unwrap();
+            let meta = Meta { title: "Keep me".into(), favorite: true, ..Default::default() };
+            let bytes = serde_json::to_vec(&meta).unwrap();
+            std::fs::write(legacy_sidecar(&clip), &bytes).unwrap();
+            assert!(read_meta(&clip).unwrap().favorite);
+            let entries = scan_dir_entries(&root);
+            assert_eq!(read_meta_for_scan(&clip, &entries.sidecars).unwrap().title, "Keep me");
+            assert!(!legacy_sidecar(&clip).exists());
+            assert_eq!(std::fs::read(folder.join(".replix").join("clip.mp4.replix.json")).unwrap(), bytes);
+            let again = scan_dir_entries(&root);
+            assert!(read_meta_for_scan(&clip, &again.sidecars).unwrap().favorite);
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn scan_keeps_old_metadata_readable_when_the_folder_is_blocked() {
+        let root = temp_dir("blocked-meta");
+        let clip = root.join("clip.mp4");
+        std::fs::write(&clip, b"").unwrap();
+        std::fs::write(root.join(META_DIR), b"occupied").unwrap();
+        std::fs::write(legacy_sidecar(&clip), serde_json::to_vec(&Meta::default()).unwrap()).unwrap();
+        let entries = scan_dir_entries(&root);
+        assert!(read_meta_for_scan(&clip, &entries.sidecars).is_some());
+        assert!(legacy_sidecar(&clip).exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn sidecar_is_replaced_while_hidden_and_survives_a_stale_temp_file() {
         let dir = temp_dir("meta");
         let clip = dir.join("clip.mp4");
@@ -855,7 +999,7 @@ mod tests {
         }
         write_meta(&clip, &Meta { title: "two".into(), ..Default::default() }).unwrap();
         assert_eq!(read_meta(&clip).unwrap().title, "two");
-        let temps = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.path().to_string_lossy().ends_with(".tmp")).count();
+        let temps = std::fs::read_dir(dir.join(META_DIR)).unwrap().flatten().filter(|e| e.path().to_string_lossy().ends_with(".tmp")).count();
         assert_eq!(temps, 3, "only the stale files stay behind");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1003,6 +1147,47 @@ mod tests {
         found.sort();
         assert_eq!(found, vec![("a.mp4".to_string(), 10), ("b.png".to_string(), 3)]);
         assert_eq!(usage(&dir), (13, 5));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scan_strips_draft_pngs_and_invalidates_cache_on_write() {
+        let dir = temp_dir("scan-cache");
+        let thumbs = dir.join("thumbs");
+        std::fs::create_dir_all(&thumbs).unwrap();
+        let clip = dir.join("clip.mp4");
+        std::fs::write(&clip, b"video").unwrap();
+        let png = "data:image/png;base64,AAAA".to_string();
+        let mut meta = Meta {
+            title: "First".into(),
+            duration: 10.0,
+            draft: Some(Draft {
+                trim_start: 0.0,
+                trim_end: 10.0,
+                tracks: Vec::new(),
+                cuts: Vec::new(),
+                splits: Vec::new(),
+                vertical: false,
+                crop_x: 0.5,
+                crop_y: 0.5,
+                crop_scale: 1.0,
+                master_volume: 1.0,
+                speeds: Vec::new(),
+                texts: vec![TextOverlay { text: "GG".into(), x: 0.5, y: 0.5, size: 0.1, height: 0.1, start: 0.0, end: 2.0, png: png.clone() }],
+            }),
+            ..Default::default()
+        };
+        write_meta(&clip, &meta).unwrap();
+        let (items, _) = scan(&dir, &thumbs);
+        assert_eq!(items.len(), 1);
+        assert!(items[0].meta.draft.as_ref().unwrap().texts[0].png.is_empty());
+        // Full sidecar on disk is untouched for open_editor.
+        assert_eq!(read_meta(&clip).unwrap().draft.unwrap().texts[0].png, png);
+        // Updating the sidecar invalidates the scan cache immediately.
+        meta.title = "Renamed".into();
+        write_meta(&clip, &meta).unwrap();
+        let (items, _) = scan(&dir, &thumbs);
+        assert_eq!(items[0].meta.title, "Renamed");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

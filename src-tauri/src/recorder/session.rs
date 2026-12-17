@@ -296,11 +296,12 @@ impl Writer {
     fn run(mut self, steps: Receiver<Step>) {
         let mut stdin = self.child.stdin.take();
         let mut synced = Instant::now();
+        let mut block = vec![0u8; 256 * 1024];
         let then = loop {
             match steps.recv_timeout(SYNC_EVERY) {
                 Ok(Step::Segment(index)) => {
                     let copied = match stdin.as_mut() {
-                        Some(pipe) => copy_segment(&self.dir.0.join(segment_name(index)), pipe),
+                        Some(pipe) => copy_segment(&self.dir.0.join(segment_name(index)), pipe, &mut block),
                         None => continue,
                     };
                     match copied {
@@ -354,11 +355,10 @@ impl Writer {
     }
 }
 
-fn copy_segment(segment: &Path, pipe: &mut impl Write) -> std::io::Result<()> {
+fn copy_segment(segment: &Path, pipe: &mut impl Write, block: &mut [u8]) -> std::io::Result<()> {
     let mut file = std::fs::File::open(segment)?;
-    let mut block = vec![0u8; 256 * 1024];
     loop {
-        match file.read(&mut block)? {
+        match file.read(block)? {
             0 => return pipe.flush(),
             n => pipe.write_all(&block[..n])?,
         }

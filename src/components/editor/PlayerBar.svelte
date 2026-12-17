@@ -15,6 +15,7 @@
   let { ed, onleave }: { ed: EditorSession; onleave: () => void } = $props();
 
   let track = $state<HTMLDivElement>();
+  let trackRect: DOMRect | undefined;
   /** Where the pointer rests over the bar, to show the time there. */
   let hover = $state<number | null>(null);
   let dragging = $state(false);
@@ -22,9 +23,14 @@
   function scrub(e: PointerEvent) {
     if (!track) return;
     const lane = track;
+    const rect = lane.getBoundingClientRect();
+    trackRect = rect;
     dragging = true;
-    follow(e, (ev) => ed.seek(timeAt(lane, ev.clientX, ed.duration)), { now: true, stop: true });
-    lane.addEventListener("pointerup", () => (dragging = false), { once: true });
+    follow(e, (ev) => ed.seek(timeAt(lane, ev.clientX, ed.duration, rect)), {
+      now: true,
+      stop: true,
+      done: () => (dragging = false),
+    });
   }
 
   function onKey(e: KeyboardEvent) {
@@ -56,14 +62,18 @@
     aria-valuenow={Math.round(ed.current * 10) / 10}
     aria-valuetext={position(ed.current)}
     onpointerdown={scrub}
-    onpointermove={(e) => track && (hover = timeAt(track, e.clientX, ed.duration))}
-    onpointerleave={() => (hover = null)}
+    onpointerenter={() => (trackRect = track?.getBoundingClientRect())}
+    onpointermove={(e) => track && (hover = timeAt(track, e.clientX, ed.duration, trackRect))}
+    onpointerleave={() => {
+      hover = null;
+      trackRect = undefined;
+    }}
     onkeydown={onKey}
   >
     <div class="rail">
       <span class="out" style:left="0" style:width="{ed.pct(ed.trimStart)}%"></span>
       <span class="out" style:left="{ed.pct(ed.trimEnd)}%" style:right="0"></span>
-      <span class="played" style:width="{ed.pct(ed.current)}%"></span>
+      <span class="played" style:transform="scaleX({ed.pct(ed.current) / 100})"></span>
       {#each ed.parts.filter((p) => p.removed) as p (p.start)}
         <span class="cut" style:left="{ed.pct(p.start)}%" style:width="{ed.pct(p.end) - ed.pct(p.start)}%"></span>
       {/each}
@@ -71,7 +81,7 @@
     {#each ed.markers as m (m.at)}
       <span class="mark" style:left="{ed.pct(m.at)}%" title={m.name}></span>
     {/each}
-    <span class="knob" style:left="{ed.pct(ed.current)}%"></span>
+    <span class="knob-track" style:transform="translate3d({ed.pct(ed.current)}%, 0, 0)"><span class="knob"></span></span>
     {#if hover !== null}
       <span class="when mono" style:left="clamp(24px, {ed.pct(hover)}%, calc(100% - 24px))">{position(hover)}</span>
     {/if}
@@ -193,6 +203,9 @@
   }
   .played {
     left: 0;
+    width: 100%;
+    transform-origin: left center;
+    will-change: transform;
     background: var(--accent);
   }
   /* Before the start and after the end: not in the export. */
@@ -214,9 +227,19 @@
     background: var(--lavender);
     pointer-events: none;
   }
+  .knob-track {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 100%;
+    height: 0;
+    pointer-events: none;
+    will-change: transform;
+  }
   .knob {
     position: absolute;
-    top: 50%;
+    top: 0;
+    left: 0;
     width: 14px;
     height: 14px;
     margin: -7px 0 0 -7px;

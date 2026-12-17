@@ -1,18 +1,37 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Component } from "svelte";
   import { store } from "./lib/store.svelte";
-  import Editor from "./components/Editor.svelte";
   import FfmpegSetup from "./components/FfmpegSetup.svelte";
   import Icon from "./components/Icon.svelte";
   import Library from "./components/Library.svelte";
-  import LiveSession from "./components/LiveSession.svelte";
-  import Onboarding from "./components/Onboarding.svelte";
-  import Settings from "./components/Settings.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import TitleBar from "./components/TitleBar.svelte";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { importPaths } from "./lib/importing";
   import { t } from "./lib/i18n.svelte";
+
+  // Heavy secondary screens are loaded on demand so startup parses only the shell and
+  // library; once loaded, each stays cached in memory for instant switches.
+  let EditorView = $state<Component<{ id: string }> | null>(null);
+  let SettingsView = $state<Component | null>(null);
+  let OnboardingView = $state<Component | null>(null);
+  let LiveView = $state<Component | null>(null);
+
+  $effect(() => {
+    if (store.settings && !store.settings.onboarded && !OnboardingView) {
+      import("./components/Onboarding.svelte").then((m) => (OnboardingView = m.default));
+    }
+  });
+  $effect(() => {
+    const name = store.view.name;
+    if (name === "editor" && !EditorView) {
+      import("./components/Editor.svelte").then((m) => (EditorView = m.default));
+    } else if (name === "settings" && !SettingsView) {
+      import("./components/Settings.svelte").then((m) => (SettingsView = m.default));
+    } else if (name === "live" && !LiveView) {
+      import("./components/LiveSession.svelte").then((m) => (LiveView = m.default));
+    }
+  });
 
   let error = $state<string | null>(null);
 
@@ -39,8 +58,8 @@
   /** A screen of its own for one thing, the editor or a session being recorded: no sidebar, no dropping. */
   const focused = () => store.view.name === "editor" || store.view.name === "live";
 
-  /** Each page (and each library filter) fades in when you switch to it. */
-  const page = $derived(JSON.stringify(store.view));
+  /** Key only on top-level screen (and clip id in editor) so filter/game/tag switches keep Library mounted. */
+  const page = $derived(store.view.name === "editor" ? `editor:${store.view.id}` : store.view.name);
 </script>
 
 <div class="shell">
@@ -50,7 +69,7 @@
     {#if error}
       <p class="meta">{t("Replix could not start: {error}", { error })}</p>
     {:else if store.settings && !store.settings.onboarded}
-      <Onboarding />
+      {#if OnboardingView}<OnboardingView />{/if}
     {:else}
       {#if store.view.name === "library"}
         <Sidebar />
@@ -61,11 +80,11 @@
             {#if store.view.name === "library"}
               <Library filter={store.view.filter} game={store.view.game} tag={store.view.tag ?? null} />
             {:else if store.view.name === "editor"}
-              <Editor id={store.view.id} />
+              {#if EditorView}<EditorView id={store.view.id} />{/if}
             {:else if store.view.name === "live"}
-              <LiveSession />
+              {#if LiveView}<LiveView />{/if}
             {:else}
-              <Settings />
+              {#if SettingsView}<SettingsView />{/if}
             {/if}
           </div>
         {/key}

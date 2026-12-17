@@ -28,6 +28,27 @@ export interface Notice {
   actions: NoticeAction[];
 }
 
+/** Fast structural equality for JSON-like Item fields, avoiding `JSON.stringify` allocations. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!sameValue(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const oa = a as Record<string, unknown>;
+  const ob = b as Record<string, unknown>;
+  const keys = Object.keys(oa);
+  if (keys.length !== Object.keys(ob).length) return false;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (!Object.prototype.hasOwnProperty.call(ob, k) || !sameValue(oa[k], ob[k])) return false;
+  }
+  return true;
+}
+
 /** Replix is hidden or another program has the focus, say a game. */
 const away = () => document.visibilityState === "hidden" || !document.hasFocus();
 
@@ -78,6 +99,7 @@ class Store {
   pending = $state<PendingSave[]>([]);
   /** The saves not in the library yet, newest first: shown as placeholders. */
   placeholders = $derived.by(() => {
+    if (!this.pending.length) return [];
     const ids = new Set(this.items.map((i) => i.id));
     return this.pending.filter((p) => !p.item || !ids.has(p.item)).sort((a, b) => b.created - a.created);
   });
@@ -162,76 +184,86 @@ class Store {
       // scanned again on every return.
       if (this.stale) this.refresh();
     });
-    // Listening first, each subscription confirmed: the first scan may already report.
-    await listen<Status>("status", (e) => {
-      this.status = e.payload;
-      if (this.sessionPicture && this.sessionPicture.since !== e.payload.sessionSince) this.sessionPicture = null;
-    });
-    await listen<[number, string]>("session-picture", (e) => {
-      const [since, path] = e.payload;
-      if (since === this.status.sessionSince) this.sessionPicture = { since, path };
-    });
+    // Subscribe to all backend events in parallel so startup doesn't serialize 12 IPC round-trips.
     let heard = false;
-    await listen<LiveMarks | null>("session-marks", (e) => {
-      heard = true;
-      this.liveMarks = e.payload;
-    });
+    await Promise.all([
+      listen<Status>("status", (e) => {
+        this.status = e.payload;
+        if (this.sessionPicture && this.sessionPicture.since !== e.payload.sessionSince) this.sessionPicture = null;
+      }),
+      listen<[number, string]>("session-picture", (e) => {
+        const [since, path] = e.payload;
+        if (since === this.status.sessionSince) this.sessionPicture = { since, path };
+      }),
+      listen<LiveMarks | null>("session-marks", (e) => {
+        heard = true;
+        this.liveMarks = e.payload;
+      }),
+      listen("library-changed", () => this.refresh()),
+      // Replix says when a scan had to leave files unread. Free again right away (it was a
+      // moment of lost focus), scan again now; else when Replix is back or the editor closes.
+      listen("scan-deferred", () => {
+        this.stale = true;
+        // At most one follow-up every few seconds, should the window keep coming and going;
+        // the rest waits for a return.
+        const now = performance.now();
+        if (!away() && this.view.name !== "editor" && now - this.deferredAt > 5000) {
+          this.deferredAt = now;
+          this.refresh();
+        }
+      }),
+      // A favourite, a rename or a draft changes one item; no need to scan the folder for that.
+      listen<[string, Partial<Item>][]>("items-meta", (e) => {
+        this.changes++;
+        if (e.payload.length === 1) {
+          const [id, meta] = e.payload[0];
+          const item = this.byId.get(id) ?? this.items.find((i) => i.id === id);
+          if (item) Object.assign(item, meta);
+          return;
+        }
+        for (const [id, meta] of e.payload) {
+          const item = this.byId.get(id) ?? this.items.find((i) => i.id === id);
+          if (item) Object.assign(item, meta);
+        }
+      }),
+      listen<string[]>("items-removed", (e) => {
+        this.changes++;
+        const gone = new Set(e.payload);
+        for (const id of gone) {
+          this.removed.add(id);
+          this.byId.delete(id);
+        }
+        if (gone.size) this.items = this.items.filter((i) => !gone.has(i.id));
+      }),
+      listen<[string, string]>("thumb", (e) => {
+        const [id, path] = e.payload;
+        const item = this.byId.get(id) ?? this.items.find((i) => i.id === id);
+        if (item) item.thumb = path;
+      }),
+      listen<Omit<PendingSave, "preview" | "item">>("save-started", (e) => {
+        this.pending = [...this.pending, { ...e.payload, preview: null, item: null }];
+      }),
+      listen<[string, string]>("save-preview", (e) => {
+        const [id, path] = e.payload;
+        const save = this.pending.find((p) => p.id === id);
+        if (save) save.preview = path;
+      }),
+      listen<{ id: string; item: string | null }>("save-finished", (e) => {
+        const { id, item } = e.payload;
+        // A saved clip keeps its placeholder until the library lists it; a failed one goes.
+        if (!item) this.pending = this.pending.filter((p) => p.id !== id);
+        else {
+          const save = this.pending.find((p) => p.id === id);
+          if (save) save.item = item;
+        }
+      }),
+      listen<{ title: string; detail: string }>("notice", (e) => {
+        // The corner toast covers the game; inside the app a quieter note is enough.
+        if (document.hasFocus()) this.notify(e.payload.title, e.payload.detail);
+      }),
+    ]);
     // Asked after listening, so a change in between is not lost; an event is newer.
     api.sessionMarks().then((marks) => heard || (this.liveMarks = marks), () => {});
-    await listen("library-changed", () => this.refresh());
-    // Replix says when a scan had to leave files unread. Free again right away (it was a
-    // moment of lost focus), scan again now; else when Replix is back or the editor closes.
-    await listen("scan-deferred", () => {
-      this.stale = true;
-      // At most one follow-up every few seconds, should the window keep coming and going;
-      // the rest waits for a return.
-      const now = performance.now();
-      if (!away() && this.view.name !== "editor" && now - this.deferredAt > 5000) {
-        this.deferredAt = now;
-        this.refresh();
-      }
-    });
-    // A favourite, a rename or a draft changes one item; no need to scan the folder for that.
-    await listen<[string, Partial<Item>][]>("items-meta", (e) => {
-      this.changes++;
-      const byId = new Map(this.items.map((i) => [i.id, i]));
-      for (const [id, meta] of e.payload) {
-        const item = byId.get(id);
-        if (item) Object.assign(item, meta);
-      }
-    });
-    await listen<string[]>("items-removed", (e) => {
-      this.changes++;
-      const gone = new Set(e.payload);
-      for (const id of gone) this.removed.add(id);
-      if (gone.size) this.items = this.items.filter((i) => !gone.has(i.id));
-    });
-    await listen<[string, string]>("thumb", (e) => {
-      const [id, path] = e.payload;
-      const item = this.items.find((i) => i.id === id);
-      if (item) item.thumb = path;
-    });
-    await listen<Omit<PendingSave, "preview" | "item">>("save-started", (e) => {
-      this.pending = [...this.pending, { ...e.payload, preview: null, item: null }];
-    });
-    await listen<[string, string]>("save-preview", (e) => {
-      const [id, path] = e.payload;
-      const save = this.pending.find((p) => p.id === id);
-      if (save) save.preview = path;
-    });
-    await listen<{ id: string; item: string | null }>("save-finished", (e) => {
-      const { id, item } = e.payload;
-      // A saved clip keeps its placeholder until the library lists it; a failed one goes.
-      if (!item) this.pending = this.pending.filter((p) => p.id !== id);
-      else {
-        const save = this.pending.find((p) => p.id === id);
-        if (save) save.item = item;
-      }
-    });
-    await listen<{ title: string; detail: string }>("notice", (e) => {
-      // The corner toast covers the game; inside the app a quieter note is enough.
-      if (document.hasFocus()) this.notify(e.payload.title, e.payload.detail);
-    });
     await this.refresh(true);
     updates.init((version) =>
       this.notify(t("Replix {version} is ready", { version }), t("Takes a few seconds, then Replix opens again."), {
@@ -251,6 +283,8 @@ class Store {
 
   private refreshing: Promise<void> | null = null;
   private refreshAgain = false;
+  /** O(1) lookup index kept in sync with `this.items` for thumb and meta patches. */
+  private byId = new Map<string, Item>();
   /** Clips deleted since the current refresh began; its scans may still list them. */
   private removed = new Set<string>();
   /** The library changed while the page was hidden. */
@@ -297,10 +331,16 @@ class Store {
               // A clip deleted meanwhile is absent too, but not new: it stays gone.
               const known = new Set(this.items.map((i) => i.id));
               const found = items.filter((i) => !known.has(i.id) && !this.removed.has(i.id));
-              if (found.length) this.items = [...found, ...this.items].sort((a, b) => b.created - a.created);
+              if (found.length) {
+                this.items = [...found, ...this.items].sort((a, b) => b.created - a.created);
+                this.rebuildIndex();
+              }
               this.stale = true;
             }
-          } else this.items = this.reconcile(items);
+          } else {
+            this.items = this.reconcile(items);
+            this.rebuildIndex();
+          }
         } while (this.refreshAgain);
         // Placeholders whose clip the library now lists are done.
         const ids = new Set(this.items.map((i) => i.id));
@@ -317,12 +357,18 @@ class Store {
     return this.refreshing;
   }
 
+  /** Indexes reactive proxies from `this.items` (must run after assigning `this.items`). */
+  private rebuildIndex() {
+    this.byId.clear();
+    for (const item of this.items) this.byId.set(item.id, item);
+  }
+
   /**
    * Keeps the objects of items that are still there and changes only what differs, so a
    * scan only updates the tiles whose data changed, not every tile in the library.
    */
   private reconcile(next: Item[]): Item[] {
-    const known = new Map(this.items.map((i) => [i.id, i]));
+    const known = this.byId.size === this.items.length ? this.byId : new Map(this.items.map((i) => [i.id, i]));
     return next.map((fresh) => {
       const item = known.get(fresh.id);
       if (!item) return fresh;
@@ -330,8 +376,7 @@ class Store {
         const [a, b] = [item[key], fresh[key]];
         // A thumbnail that arrived while the scan ran is newer than the scan's "none yet".
         if (key === "thumb" && a && !b) continue;
-        const same = a === b || (typeof b === "object" && b !== null && JSON.stringify(a) === JSON.stringify(b));
-        if (!same) (item as Record<keyof Item, unknown>)[key] = b;
+        if (!sameValue(a, b)) (item as Record<keyof Item, unknown>)[key] = b;
       }
       return item;
     });
@@ -360,6 +405,8 @@ class Store {
    * applied.
    */
   save(next: Settings): Promise<boolean> {
+    const prevHotkeys = this.settings?.hotkeys;
+    const hotkeysChanged = !prevHotkeys || !sameValue(prevHotkeys, next.hotkeys);
     this.settings = next;
     this.applyAccent();
     const settings = $state.snapshot(next) as Settings;
@@ -373,7 +420,7 @@ class Store {
           [this.applied, this.appliedRevision] = [this.sent.get(effective)!, effective];
         }
         for (const revision of this.sent.keys()) if (revision <= this.appliedRevision) this.sent.delete(revision);
-        if (change === this.lastRevision) this.conflicts = await api.hotkeyConflicts();
+        if (change === this.lastRevision && hotkeysChanged) this.conflicts = await api.hotkeyConflicts();
         // This change or a later one is in effect; an older one means this one was dropped.
         return effective >= change;
       },

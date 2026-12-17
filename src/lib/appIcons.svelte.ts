@@ -12,17 +12,20 @@ interface AppIcon {
   rgba: number[];
 }
 
+let scratchCanvas: HTMLCanvasElement | null = null;
+
 async function load(path: string) {
   try {
     const icon = await invoke<AppIcon | null>("app_icon", { path });
     if (!icon) return void (icons[path] = null);
-    const canvas = document.createElement("canvas");
+    const canvas = (scratchCanvas ??= document.createElement("canvas"));
     canvas.width = icon.width;
     canvas.height = icon.height;
     const context = canvas.getContext("2d");
     if (!context) return void (icons[path] = null);
     context.putImageData(new ImageData(new Uint8ClampedArray(icon.rgba), icon.width, icon.height), 0, 0);
-    icons[path] = canvas.toDataURL("image/png");
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    icons[path] = blob ? URL.createObjectURL(blob) : canvas.toDataURL("image/png");
   } catch {
     icons[path] = null;
   }

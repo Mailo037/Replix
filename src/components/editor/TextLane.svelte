@@ -20,17 +20,29 @@
 
   /** The shortest a text shows, in seconds. */
   const SHORTEST = 0.3;
+  let drawTimer = 0;
+
+  function scheduleDraw(i: number, words: string) {
+    clearTimeout(drawTimer);
+    drawTimer = window.setTimeout(() => ed.setText(i, words), 120);
+  }
+
+  function flushDraw(i: number, words: string) {
+    clearTimeout(drawTimer);
+    ed.setText(i, words);
+  }
 
   function drag(i: number, side: "start" | "end" | "both", e: PointerEvent) {
     if (!lane) return;
     const strip = lane;
+    const rect = strip.getBoundingClientRect();
     const text = ed.texts[i];
-    const from = { start: text.start, end: text.end, at: timeAt(strip, e.clientX, ed.duration) };
+    const from = { start: text.start, end: text.end, at: timeAt(strip, e.clientX, ed.duration, rect) };
     ed.selectedText = i;
     follow(
       e,
       (ev) => {
-        const at = timeAt(strip, ev.clientX, ed.duration);
+        const at = timeAt(strip, ev.clientX, ed.duration, rect);
         const t = ed.texts[i];
         if (!t) return;
         if (side === "start") t.start = Math.min(Math.max(0, at), t.end - SHORTEST);
@@ -98,9 +110,15 @@
       oninput={(e) => {
         const words = e.currentTarget.value;
         selected.text = words;
-        ed.setText(i, words);
+        scheduleDraw(i, words);
       }}
-      onkeydown={(e) => e.key === "Enter" && (ed.selectedText = null)}
+      onblur={(e) => flushDraw(i, e.currentTarget.value)}
+      onkeydown={(e) => {
+        if (e.key === "Enter") {
+          flushDraw(i, e.currentTarget.value);
+          ed.selectedText = null;
+        }
+      }}
     />
     <div class="size">
       <span class="meta">{t("Size")}</span>

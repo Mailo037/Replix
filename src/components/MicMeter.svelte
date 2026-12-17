@@ -13,6 +13,8 @@
   /** Above this cell the signal is close to clipping. */
   const HOT = Math.floor(CELLS * 0.88);
 
+  let root = $state<HTMLDivElement>();
+  let inView = $state(false);
   let level = $state(0);
   let peak = $state(0);
   let clippedAt = $state(0);
@@ -22,15 +24,26 @@
   let now = $state(performance.now());
 
   $effect(() => {
-    // Nobody watches the meter while Replix is hidden; the microphone rests too, and the
-    // test starts again on return. Beside another program it goes on: the test may be of
-    // that program's voice chat.
-    if (!store.visible) return;
+    const node = root;
+    if (!node) return;
+    const observer = new IntersectionObserver((entries) => {
+      inView = entries.some((e) => e.isIntersecting);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  });
+
+  $effect(() => {
+    // Only capture the microphone while Replix is visible AND the meter is scrolled into view.
+    if (!store.visible || !inView) return;
     api.startMicTest(device);
     startedAt = performance.now();
     soundAt = 0;
     signalAt = 0;
-    const timer = setInterval(() => (now = performance.now()), 500);
+    const timer = setInterval(() => {
+      const at = performance.now();
+      if (at - signalAt >= 400) now = at;
+    }, 500);
     return () => {
       api.stopMicTest();
       clearInterval(timer);
@@ -76,7 +89,7 @@
   });
 </script>
 
-<div class="meter">
+<div class="meter" bind:this={root}>
   <div
     class="cells mono"
     role="meter"

@@ -64,24 +64,35 @@
 
   $effect(() => {
     if (!canvas || !width || !height) return;
+    void muted;
     const ratio = devicePixelRatio || 1;
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
+    const targetW = Math.round(width * ratio);
+    const targetH = Math.round(height * ratio);
+    if (canvas.width !== targetW) canvas.width = targetW;
+    if (canvas.height !== targetH) canvas.height = targetH;
     const ctx = canvas.getContext("2d")!;
-    ctx.scale(ratio, ratio);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const color = getComputedStyle(canvas).color;
-    ctx.fillStyle = color;
+    ctx.fillStyle = getComputedStyle(canvas).color;
     const bar = 2;
     const gap = 1;
-    const count = Math.floor(width / (bar + gap));
+    const step = bar + gap;
+    const count = Math.floor(width / step);
     const mid = height / 2;
-    for (let i = 0; i < count; i++) {
-      const v = data ? data[Math.floor((i / count) * data.length)] : 0.06;
-      const h = Math.max(1.5, v * (height - 6));
-      ctx.fillRect(i * (bar + gap), mid - h / 2, bar, h);
+    const scale = height - 6;
+    ctx.beginPath();
+    if (data) {
+      const len = data.length;
+      for (let i = 0; i < count; i++) {
+        const h = Math.max(1.5, data[Math.floor((i / count) * len)] * scale);
+        ctx.rect(i * step, mid - h / 2, bar, h);
+      }
+    } else {
+      const h = Math.max(1.5, 0.06 * scale);
+      const y = mid - h / 2;
+      for (let i = 0; i < count; i++) ctx.rect(i * step, y, bar, h);
     }
-    void muted;
+    ctx.fill();
   });
 </script>
 

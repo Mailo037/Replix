@@ -104,13 +104,13 @@ fn rounded(r: (f64, f64, f64, f64)) -> (i32, i32, i32, i32) {
     (r.0.round() as i32, r.1.round() as i32, r.2.round() as i32, r.3.round() as i32)
 }
 
-fn describe(w: &Win) -> WindowInfo {
+fn describe(w: &Win, display_rects: &[(f64, f64, f64, f64)]) -> WindowInfo {
     let exe_path = process_path(w.pid).unwrap_or_default();
     let exe = match exe_name(&exe_path) {
         "" => w.owner.clone(),
         name => name.to_string(),
     };
-    let fullscreen = displays().iter().map(display_rect).any(|m| {
+    let fullscreen = display_rects.iter().any(|m| {
         w.bounds.0 <= m.0 + 1.0 && w.bounds.1 <= m.1 + 1.0 && w.bounds.2 >= m.2 - 1.0 && w.bounds.3 >= m.3 - 1.0
     });
     let title = if w.title.is_empty() { w.owner.clone() } else { w.title.clone() };
@@ -145,13 +145,17 @@ pub fn is_minimized(raw: u64) -> bool {
 
 pub fn foreground() -> Option<WindowInfo> {
     let own = std::process::id();
-    on_screen().iter().find(|w| is_app_window(w, own)).map(describe)
+    let list = on_screen();
+    let w = list.iter().find(|w| is_app_window(w, own))?;
+    let rects: Vec<_> = displays().iter().map(display_rect).collect();
+    Some(describe(w, &rects))
 }
 
 /// Visible windows a person would recognise as programs.
 pub fn list_windows() -> Vec<WindowInfo> {
     let own = std::process::id();
-    on_screen().iter().filter(|w| is_app_window(w, own)).map(describe).filter(|w| !w.exe.is_empty()).collect()
+    let rects: Vec<_> = displays().iter().map(display_rect).collect();
+    on_screen().iter().filter(|w| is_app_window(w, own)).map(|w| describe(w, &rects)).filter(|w| !w.exe.is_empty()).collect()
 }
 
 /// The display a window is on (the one holding its middle), by index in `monitors()`.
@@ -226,37 +230,41 @@ pub fn test_capture(chain: &str) -> Capture {
     }
 }
 
-fn system_with(pids: &[Pid], kind: ProcessRefreshKind) -> System {
-    let mut system = System::new();
+/// Reuses one `sysinfo::System` instance so 500 ms window polling does not allocate and
+/// drop a fresh process table on every call.
+fn with_system<R>(pids: &[Pid], kind: ProcessRefreshKind, f: impl FnOnce(&System) -> R) -> R {
+    static SYS: std::sync::OnceLock<parking_lot::Mutex<System>> = std::sync::OnceLock::new();
+    let mut system = SYS.get_or_init(|| parking_lot::Mutex::new(System::new())).lock();
     let which = if pids.is_empty() { ProcessesToUpdate::All } else { ProcessesToUpdate::Some(pids) };
     system.refresh_processes_specifics(which, true, kind);
-    system
+    f(&system)
 }
 
 pub fn process_path(pid: u32) -> Option<String> {
     let pid = Pid::from_u32(pid);
-    let system = system_with(&[pid], ProcessRefreshKind::nothing().with_exe(UpdateKind::Always));
-    let exe = system.process(pid)?.exe()?;
-    Some(exe.to_string_lossy().into_owned())
+    with_system(&[pid], ProcessRefreshKind::nothing().with_exe(UpdateKind::Always), |system| {
+        Some(system.process(pid)?.exe()?.to_string_lossy().into_owned())
+    })
 }
 
 /// Every running process by pid.
 pub fn processes() -> HashMap<u32, ProcessEntry> {
-    let system = system_with(&[], ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
-    system
-        .processes()
-        .iter()
-        .map(|(pid, p)| {
-            let exe = p
-                .exe()
-                .map(|e| exe_name(&e.to_string_lossy()).to_string())
-                .filter(|e| !e.is_empty())
-                .unwrap_or_else(|| p.name().to_string_lossy().into_owned());
-            let pid = pid.as_u32();
-            let parent = p.parent().map(|p| p.as_u32()).unwrap_or(0);
-            (pid, ProcessEntry { pid, parent, exe_lower: exe.to_lowercase(), exe })
-        })
-        .collect()
+    with_system(&[], ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet), |system| {
+        system
+            .processes()
+            .iter()
+            .map(|(pid, p)| {
+                let exe = p
+                    .exe()
+                    .map(|e| exe_name(&e.to_string_lossy()).to_string())
+                    .filter(|e| !e.is_empty())
+                    .unwrap_or_else(|| p.name().to_string_lossy().into_owned());
+                let pid = pid.as_u32();
+                let parent = p.parent().map(|p| p.as_u32()).unwrap_or(0);
+                (pid, ProcessEntry { pid, parent, exe_lower: exe.to_lowercase(), exe })
+            })
+            .collect()
+    })
 }
 
 /// "Discord" for /Applications/Discord.app/Contents/MacOS/Discord: the app bundle's name.
@@ -294,8 +302,9 @@ pub fn lower_thread_priority() {
 /// CPU time a process has used so far, in user and kernel mode together.
 pub fn cpu_time(child: &std::process::Child) -> Option<Duration> {
     let pid = Pid::from_u32(child.id());
-    let system = system_with(&[pid], ProcessRefreshKind::nothing().with_cpu());
-    Some(Duration::from_millis(system.process(pid)?.accumulated_cpu_time()))
+    with_system(&[pid], ProcessRefreshKind::nothing().with_cpu(), |system| {
+        Some(Duration::from_millis(system.process(pid)?.accumulated_cpu_time()))
+    })
 }
 
 /// macOS has no way to end a child with its parent; FFmpeg ends on its own once Replix stops

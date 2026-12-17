@@ -15,7 +15,8 @@
 
   function scrub(e: PointerEvent) {
     const lane = e.currentTarget as HTMLElement;
-    follow(e, (ev) => ed.seek(timeAt(lane, ev.clientX, ed.duration)), { now: true, stop: true });
+    const rect = lane.getBoundingClientRect();
+    follow(e, (ev) => ed.seek(timeAt(lane, ev.clientX, ed.duration, rect)), { now: true, stop: true });
   }
 </script>
 

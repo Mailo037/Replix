@@ -14,15 +14,33 @@ export interface Drawn {
   ratio: number;
 }
 
+let fontReady: Promise<void> | null = null;
+let scratchCanvas: HTMLCanvasElement | null = null;
+const drawnCache = new Map<string, Drawn>();
+const MAX_CACHE = 48;
+
+async function ensureFont() {
+  if (!fontReady) {
+    fontReady = (async () => {
+      try {
+        await import("@fontsource-variable/bricolage-grotesque/opsz.css");
+        await document.fonts.load(FONT);
+      } catch {
+        // The fallback fonts draw it as well.
+      }
+    })();
+  }
+  await fontReady;
+}
+
 /** Draws `text` (lines split at line breaks) as a PNG. */
 export async function drawText(text: string): Promise<Drawn> {
-  try {
-    await document.fonts.load(FONT);
-  } catch {
-    // The fallback fonts draw it as well.
-  }
-  const lines = (text.trim() || " ").split("\n");
-  const canvas = document.createElement("canvas");
+  const key = text.trim() || " ";
+  const cached = drawnCache.get(key);
+  if (cached) return cached;
+  await ensureFont();
+  const lines = key.split("\n");
+  const canvas = (scratchCanvas ??= document.createElement("canvas"));
   const ctx = canvas.getContext("2d");
   if (!ctx) return { png: "", ratio: 1 };
   ctx.font = FONT;
@@ -43,5 +61,8 @@ export async function drawText(text: string): Promise<Drawn> {
     ctx.strokeText(line, canvas.width / 2, y);
     ctx.fillText(line, canvas.width / 2, y);
   });
-  return { png: canvas.toDataURL("image/png"), ratio: canvas.height / FONT_PX };
+  const drawn = { png: canvas.toDataURL("image/png"), ratio: canvas.height / FONT_PX };
+  drawnCache.set(key, drawn);
+  if (drawnCache.size > MAX_CACHE) drawnCache.delete(drawnCache.keys().next().value!);
+  return drawn;
 }

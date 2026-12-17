@@ -139,9 +139,9 @@
   /** Screens are recorded under the English name "Desktop" or "Desktop 2"; shown in the page's language. */
   const shown = (target: string) => target.replace(/^Desktop(?= |$)/, t("Desktop"));
 
-  const LEVELS = [40, 55, 70, 85, 100, 85, 70, 55];
+  const LEVELS = [0.4, 0.55, 0.7, 0.85, 1, 0.85, 0.7, 0.55];
   const OFFSETS = [2, 6, 3, 1];
-  const beat = ticker(200, () => store.status.state === "recording" || !!store.status.sessionSince);
+  const beat = ticker(200, () => store.status.state === "recording" && !store.status.sessionSince);
 
   const settings = $derived(store.settings);
   const appLabel = $derived(settings?.appExe?.replace(/\.exe$/i, "") ?? t("the app"));
@@ -225,13 +225,13 @@
   >
     {#if store.status.state === "recording" && !store.status.sessionSince}
       <span class="bars" aria-hidden="true"
-        >{#each OFFSETS as offset, i (i)}<i style:height="{LEVELS[(beat.n + offset) % LEVELS.length]}%"></i>{/each}</span
+        >{#each OFFSETS as offset, i (i)}<i style:transform="scaleY({LEVELS[(beat.n + offset) % LEVELS.length]})"></i>{/each}</span
       >
     {:else}
       <span
         class="dot"
         class:session={!!store.status.sessionSince}
-        class:dim={!!store.status.sessionSince && beat.n % 6 >= 3}
+        class:dim={!!store.status.sessionSince && Math.floor(now / 1000) % 2 === 1}
         class:error={store.status.state === "error"}
       ></span>
     {/if}
@@ -430,7 +430,9 @@
     width: 3px;
     border-radius: 2px;
     background: var(--accent);
-    height: 70%;
+    height: 100%;
+    transform-origin: bottom;
+    will-change: transform;
   }
   .dot.session {
     background: #ff5a4e;

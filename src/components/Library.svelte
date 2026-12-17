@@ -1,6 +1,6 @@
 <script lang="ts">
   import { listen } from "@tauri-apps/api/event";
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack, type Component } from "svelte";
   import { api, type Item, type PendingSave } from "../lib/api";
   import { day, size } from "../lib/format";
   import { inList, store, type Filter } from "../lib/store.svelte";
@@ -10,12 +10,13 @@
   import PendingTile from "./PendingTile.svelte";
   import LiveTile from "./LiveTile.svelte";
   import Icon from "./Icon.svelte";
-  import ImageViewer from "./ImageViewer.svelte";
   import Mark from "./Mark.svelte";
-  import TagEditor from "./TagEditor.svelte";
   import { chooseAndImport } from "../lib/importing";
   import { t, tParts } from "../lib/i18n.svelte";
   import { isMac, isWindows } from "../lib/platform";
+
+  let ImageViewer = $state<Component<{ items: Item[]; index: number; onclose: () => void }> | null>(null);
+  let TagEditor = $state<Component<{ tags: string[]; anchor: DOMRect; onadd: (name: string) => void; onremove: (name: string) => void; onclose: () => void }> | null>(null);
 
   let { filter, game, tag = null }: { filter: Filter; game: string | null; tag?: string | null } = $props();
   let query = $state("");
@@ -25,6 +26,27 @@
   let selected = $state<string[]>([]);
   /** Where a Shift-click range starts. */
   let anchor: string | null = null;
+
+  // Reset per-view search/selection/scroll when switching sidebar filters while keeping
+  // Library mounted (observers, listeners and cached layout stay warm).
+  let prevListKey = untrack(() => `${filter}|${game ?? ""}|${tag ?? ""}`);
+  $effect(() => {
+    const key = `${filter}|${game ?? ""}|${tag ?? ""}`;
+    if (key === prevListKey) return;
+    prevListKey = key;
+    query = "";
+    selecting = false;
+    selected = [];
+    anchor = null;
+    viewing = null;
+    if (body) body.scrollTop = 0;
+  });
+
+  $effect(() => {
+    if (viewing !== null && !ImageViewer) {
+      import("./ImageViewer.svelte").then((m) => (ImageViewer = m.default));
+    }
+  });
 
   const titles = $derived<Record<Filter, string>>({
     all: t("Library"),
@@ -450,16 +472,18 @@
 </section>
 
 {#if tagging && picked.length}
-  <TagEditor
-    tags={pickedTags}
-    anchor={tagging}
-    onadd={(name) => tagPicked([name], [])}
-    onremove={(name) => tagPicked([], [name])}
-    onclose={() => (tagging = null)}
-  />
+  {#await TagEditor ? Promise.resolve(TagEditor) : import("./TagEditor.svelte").then((m) => (TagEditor = m.default)) then Editor}
+    <Editor
+      tags={pickedTags}
+      anchor={tagging}
+      onadd={(name) => tagPicked([name], [])}
+      onremove={(name) => tagPicked([], [name])}
+      onclose={() => (tagging = null)}
+    />
+  {/await}
 {/if}
 
-{#if viewing !== null && shots.length}
+{#if viewing !== null && shots.length && ImageViewer}
   <ImageViewer items={shots} bind:index={viewing} onclose={() => (viewing = null)} />
 {/if}
 
@@ -658,6 +682,7 @@
     flex-direction: column;
     gap: 14px;
     mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%);
+    animation: none;
   }
   .group {
     display: flex;

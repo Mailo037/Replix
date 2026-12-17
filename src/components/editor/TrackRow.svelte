@@ -21,17 +21,19 @@
 
   function scrub(e: PointerEvent) {
     const lane = e.currentTarget as HTMLElement;
-    follow(e, (ev) => ed.seek(timeAt(lane, ev.clientX, ed.duration)), { now: true, stop: true });
+    const rect = lane.getBoundingClientRect();
+    follow(e, (ev) => ed.seek(timeAt(lane, ev.clientX, ed.duration, rect)), { now: true, stop: true });
   }
 
   /** Drags the track's own start or end; it is silent outside them. */
   function dragEdge(side: "start" | "end", e: PointerEvent) {
     const lane = (e.currentTarget as HTMLElement).parentElement!;
+    const rect = lane.getBoundingClientRect();
     const duration = ed.duration;
     follow(
       e,
       (ev) => {
-        const at = timeAt(lane, ev.clientX, duration);
+        const at = timeAt(lane, ev.clientX, duration, rect);
         const edit = ed.edits[i];
         if (side === "start") ed.setTrackStart(i, at);
         else ed.setTrackEnd(i, at);

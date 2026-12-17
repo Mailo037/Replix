@@ -54,20 +54,24 @@
     return MAX_ROWS * ROW - 4;
   }
 
-  /**
-   * Sets how tall the audio tracks are: at least one row, at most all of them, and never more
-   * than `room` taller than now, so the player keeps its smallest size.
-   */
-  function setRowsHeight(want: number, room: number) {
-    if (!rows) return;
-    const shown = rows.getBoundingClientRect().height;
-    const most = Math.max(ROW - 4, Math.min(rows.scrollHeight, shown + room));
-    rowsHeight = Math.round(Math.min(most, Math.max(ROW - 4, want)));
+  function persistRowsHeight() {
     try {
       localStorage.setItem(ROWS_KEY, String(rowsHeight));
     } catch {
       // Not kept; it still applies until the editor closes.
     }
+  }
+
+  /**
+   * Sets how tall the audio tracks are: at least one row, at most all of them, and never more
+   * than `room` taller than now, so the player keeps its smallest size.
+   */
+  function setRowsHeight(want: number, room: number, persist = true) {
+    if (!rows) return;
+    const shown = rows.getBoundingClientRect().height;
+    const most = Math.max(ROW - 4, Math.min(rows.scrollHeight, shown + room));
+    rowsHeight = Math.round(Math.min(most, Math.max(ROW - 4, want)));
+    if (persist) persistRowsHeight();
   }
 
   /** Dragging the grip above the timeline makes the tracks taller (up) or shorter (down). */
@@ -76,7 +80,7 @@
     const startY = e.clientY;
     const startHeight = rows.getBoundingClientRect().height;
     // The player shrinks as the tracks grow, so its room is measured afresh each move.
-    follow(e, (ev) => setRowsHeight(startHeight + (startY - ev.clientY), playerRoom()));
+    follow(e, (ev) => setRowsHeight(startHeight + (startY - ev.clientY), playerRoom(), false), { done: persistRowsHeight });
   }
 
   /**

@@ -51,6 +51,9 @@ struct Probed {
     width: u32,
     height: u32,
     titles: Vec<Option<String>>,
+    /// Channels of each audio stream, kept so waveforms skip probing each split track.
+    #[serde(default)]
+    channels: Vec<u32>,
 }
 
 /// One preparation per clip at a time: opening while a warm-up runs waits for it instead of repeating it.
@@ -166,7 +169,13 @@ pub fn prepare(
                 ffmpeg::probe_while(path, go)
             };
             let i = if need == media::AHEAD { media::run(&demand, probe) } else { media::run_needed(&demand, probe) }.result()?;
-            let p = Probed { duration: i.duration, width: i.width, height: i.height, titles: i.audio_titles };
+            let p = Probed {
+                duration: i.duration,
+                width: i.width,
+                height: i.height,
+                titles: i.audio_titles,
+                channels: i.audio_channels,
+            };
             let _ = std::fs::write(&probed_path, serde_json::to_vec(&p)?);
             p
         }
@@ -468,6 +477,19 @@ impl Drop for TextFiles {
     }
 }
 
+/// Extra shaping used by `montage::combine`, so each part is encoded once at the montage's
+/// own size, frame rate and audio layout and then concatenated without a second pass.
+#[derive(Default)]
+pub(crate) struct ExportTarget {
+    /// Target `(width, height, fps)` to fit the picture into.
+    pub video: Option<(u32, u32, f64)>,
+    /// Write MPEG-TS with a 48 kHz stereo audio stream (silence if muted) ready for `-c copy` concat.
+    pub for_concat: bool,
+    /// Caller verified all montage parts share identical H.264 stream parameters, so untouched
+    /// video can be stream-copied directly into MPEG-TS (`-c:v copy -bsf:v h264_mp4toannexb`).
+    pub copy_video_for_concat: bool,
+}
+
 /// `names` are the clip's track names, for the separate tracks of an MKV.
 pub fn export(
     source: &Path,
@@ -475,6 +497,21 @@ pub fn export(
     names: &[String],
     encoder: &Encoder,
     out: &Path,
+    on_progress: impl Fn(f64),
+    cancelled: &dyn Fn() -> bool,
+) -> Result<()> {
+    export_with(source, request, names, encoder, out, &ExportTarget::default(), on_progress, cancelled)
+}
+
+/// Like `export`, with optional target sizing and MPEG-TS output for single-pass montages.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn export_with(
+    source: &Path,
+    request: &ExportRequest,
+    names: &[String],
+    encoder: &Encoder,
+    out: &Path,
+    target: &ExportTarget,
     on_progress: impl Fn(f64),
     cancelled: &dyn Fn() -> bool,
 ) -> Result<()> {
@@ -491,25 +528,6 @@ pub fn export(
     // With cuts, keep only the frames and samples inside the parts and close the gaps.
     let pick = (parts.len() > 1)
         .then(|| parts.iter().map(|(a, b)| format!("between(t,{a:.3},{b:.3})")).collect::<Vec<_>>().join("+"));
-    let mut args: Vec<String> = vec![
-        "-hide_banner".into(),
-        "-loglevel".into(),
-        "error".into(),
-        "-nostdin".into(),
-        "-progress".into(),
-        "pipe:1".into(),
-        // Decoding and the filters share the export's thread budget too, not only encoding.
-        "-threads".into(),
-        export_threads().to_string(),
-        "-filter_complex_threads".into(),
-        export_threads().to_string(),
-        "-ss".into(),
-        format!("{start:.3}"),
-        "-t".into(),
-        format!("{span:.3}"),
-        "-i".into(),
-        ffmpeg::path_arg(source),
-    ];
 
     let gif = request.preset == Preset::Gif;
     // Each track with where it is heard and the stretches where it is silent, in seconds of
@@ -535,6 +553,30 @@ pub fn export(
     };
 
     let separate = request.preset == Preset::Tracks;
+    let texts: Vec<&TextOverlay> = request.texts.iter().filter(|t| !t.png.is_empty() && t.end > t.start).collect();
+
+    // Lossless fast path: when the picture is untouched (no crop, text, cuts, slow-mo or
+    // re-sizing), the source is already H.264, and `start` lands on a keyframe, copy the
+    // video stream verbatim instead of decoding and re-encoding it.
+    let copy_video_candidate = (target.video.is_none() && !target.for_concat || target.copy_video_for_concat)
+        && matches!(request.preset, Preset::Original | Preset::Tracks)
+        && !request.vertical
+        && texts.is_empty()
+        && parts.len() == 1
+        && !slowed;
+    let probed = if copy_video_candidate && !target.copy_video_for_concat || !texts.is_empty() {
+        ffmpeg::probe(source).ok()
+    } else {
+        None
+    };
+    let copy_video = if target.copy_video_for_concat {
+        copy_video_candidate
+    } else {
+        copy_video_candidate
+            && probed.as_ref().is_some_and(|i| i.video_codec.as_deref() == Some("h264"))
+            && ffmpeg::has_keyframe_near(source, start, 0.05)
+    };
+
     let (video_kbps, audio_kbps) = match request.preset {
         Preset::Original | Preset::Gif | Preset::Tracks => (16_000, 192),
         Preset::Discord => {
@@ -544,79 +586,137 @@ pub fn export(
         }
     };
 
+    let mut args: Vec<String> = vec![
+        "-hide_banner".into(),
+        "-loglevel".into(),
+        "error".into(),
+        "-nostdin".into(),
+        "-progress".into(),
+        "pipe:1".into(),
+    ];
+    if !copy_video {
+        // Decoding and the filters share the export's thread budget too, not only encoding.
+        args.extend([
+            "-threads".into(),
+            export_threads().to_string(),
+            "-filter_complex_threads".into(),
+            export_threads().to_string(),
+        ]);
+    }
+    args.extend([
+        "-ss".into(),
+        format!("{start:.3}"),
+        "-t".into(),
+        format!("{span:.3}"),
+        "-i".into(),
+        ffmpeg::path_arg(source),
+    ]);
+
+    // Check whether a single untouched AAC track can also be stream-copied directly.
+    let copy_single_audio = copy_video
+        && !separate
+        && enabled.len() == 1
+        && (enabled[0].1 - 1.0).abs() < 0.001
+        && enabled[0].2.is_none()
+        && enabled[0].3.is_empty()
+        && probed
+            .as_ref()
+            .and_then(|i| i.audio_codecs.get(enabled[0].0))
+            .and_then(|c| c.as_deref())
+            == Some("aac");
+
+    if copy_video && !target.for_concat && (enabled.is_empty() || copy_single_audio) {
+        args.extend(["-map".into(), "0:v:0".into(), "-c:v".into(), "copy".into()]);
+        if copy_single_audio {
+            args.extend(["-map".into(), format!("0:a:{}", enabled[0].0), "-c:a".into(), "copy".into()]);
+        } else {
+            args.push("-an".into());
+        }
+        return run_mp4_or_direct(&args, length, out, !separate, probed.as_ref(), enabled.len().max(1), &on_progress, cancelled);
+    }
+
     // Before the main chain: words over the picture (on the source's own timeline, so they
     // go with the frames they were placed on), then the cuts and the slow parts.
     let mut filters: Vec<String> = Vec::new();
-    let mut head = "[0:v]".to_string();
     let mut text_files = TextFiles(None);
-    let texts: Vec<&TextOverlay> = request.texts.iter().filter(|t| !t.png.is_empty() && t.end > t.start).collect();
-    if !texts.is_empty() {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("replix-text-{}-{n}", std::process::id()));
-        std::fs::create_dir_all(&dir)?;
-        text_files.0 = Some(dir.clone());
-        let info = ffmpeg::probe(source)?;
-        let (bx, by, bw, bh) = frame_box(info.width, info.height, request);
-        for (k, text) in texts.iter().enumerate() {
-            let file = dir.join(format!("text{k}.png"));
-            std::fs::write(&file, png_bytes(&text.png)?)?;
-            args.extend(["-i".into(), ffmpeg::path_arg(&file)]);
-            let tall = ((text.height.clamp(0.01, 1.0) * bh / 2.0).round() * 2.0).max(2.0);
-            filters.push(format!("[{}:v]scale=-2:{tall},format=rgba[tx{k}]", k + 1));
-            let (x, y) = (bx + text.x.clamp(0.0, 1.0) * bw, by + text.y.clamp(0.0, 1.0) * bh);
-            let (a, b) = (text.start - start, text.end - start);
-            filters.push(format!(
-                "{head}[tx{k}]overlay=x={x:.1}-overlay_w/2:y={y:.1}-overlay_h/2:enable='between(t,{a:.3},{b:.3})'[ov{k}]"
+    if !copy_video {
+        let mut head = "[0:v]".to_string();
+        if !texts.is_empty() {
+            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!("replix-text-{}-{n}", std::process::id()));
+            std::fs::create_dir_all(&dir)?;
+            text_files.0 = Some(dir.clone());
+            let info = match probed.as_ref() {
+                Some(i) if i.width > 0 && i.height > 0 => i.clone(),
+                _ => ffmpeg::probe(source)?,
+            };
+            let (bx, by, bw, bh) = frame_box(info.width, info.height, request);
+            for (k, text) in texts.iter().enumerate() {
+                let file = dir.join(format!("text{k}.png"));
+                std::fs::write(&file, png_bytes(&text.png)?)?;
+                args.extend(["-i".into(), ffmpeg::path_arg(&file)]);
+                let tall = ((text.height.clamp(0.01, 1.0) * bh / 2.0).round() * 2.0).max(2.0);
+                filters.push(format!("[{}:v]scale=-2:{tall},format=rgba[tx{k}]", k + 1));
+                let (x, y) = (bx + text.x.clamp(0.0, 1.0) * bw, by + text.y.clamp(0.0, 1.0) * bh);
+                let (a, b) = (text.start - start, text.end - start);
+                filters.push(format!(
+                    "{head}[tx{k}]overlay=x={x:.1}-overlay_w/2:y={y:.1}-overlay_h/2:enable='between(t,{a:.3},{b:.3})'[ov{k}]"
+                ));
+                head = format!("[ov{k}]");
+            }
+        }
+        let select = pick.as_ref().map(|p| format!("select='{p}',setpts=N/FRAME_RATE/TB"));
+        let mut video: Vec<String> = Vec::new();
+        if slowed {
+            let cut = select.map(|s| format!("{s},")).unwrap_or_default();
+            filters.push(format!("{head}{cut}null[vcut]"));
+            filters.extend(speed_graph("vcut", "vslow", &pieces, false));
+            head = "[vslow]".into();
+        } else if let Some(s) = select {
+            video.push(s);
+        }
+        if request.vertical {
+            // Even sizes, as the encoders want them; the scale afterwards brings it to 1080x1920.
+            video.push(format!(
+                "crop=w='trunc(min(iw,ih*9/16)*{:.4}/2)*2':h='trunc(ow*16/9/2)*2':x='(iw-ow)*{:.3}':y='(ih-oh)*{:.3}'",
+                request.crop_scale.clamp(0.2, 1.0),
+                request.crop_x.clamp(0.0, 1.0),
+                request.crop_y.clamp(0.0, 1.0)
             ));
-            head = format!("[ov{k}]");
+        }
+        match (request.preset, request.vertical) {
+            (Preset::Original | Preset::Tracks, true) => video.push("scale=1080:1920:flags=lanczos".into()),
+            (Preset::Original | Preset::Tracks, false) => {}
+            (Preset::Discord, true) => video.push("scale=720:1280".into()),
+            (Preset::Discord, false) => video.push("scale=-2:'min(720,ih)'".into()),
+            (Preset::Gif, true) => video.push("fps=15,scale=360:640:flags=lanczos".into()),
+            (Preset::Gif, false) => video.push("fps=15,scale=480:-2:flags=lanczos".into()),
+        }
+        if let Some((tw, th, tfps)) = target.video {
+            video.push(format!(
+                "scale={tw}:{th}:force_original_aspect_ratio=decrease,pad={tw}:{th}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={tfps}"
+            ));
+        } else if request.vertical {
+            // A smaller frame rounds to sizes a hair off 9:16; the pixels stay square anyway.
+            video.push("setsar=1".into());
+        }
+        if request.preset == Preset::Discord && video_kbps < 2500 {
+            video.push("fps=30".into());
+        }
+
+        if gif {
+            // A palette of its own keeps the colours clean within 256 of them.
+            video.push("split[g0][g1]".into());
+            filters.push(format!("{head}{}", video.join(",")));
+            filters.push("[g0]palettegen=stats_mode=diff[pal]".into());
+            filters.push("[g1][pal]paletteuse=dither=bayer:bayer_scale=4[v]".into());
+        } else {
+            video.push(format!("format={}", encoder.export_pix_fmt));
+            filters.push(format!("{head}{}[v]", video.join(",")));
         }
     }
-    let select = pick.as_ref().map(|p| format!("select='{p}',setpts=N/FRAME_RATE/TB"));
-    let mut video: Vec<String> = Vec::new();
-    if slowed {
-        let cut = select.map(|s| format!("{s},")).unwrap_or_default();
-        filters.push(format!("{head}{cut}null[vcut]"));
-        filters.extend(speed_graph("vcut", "vslow", &pieces, false));
-        head = "[vslow]".into();
-    } else if let Some(s) = select {
-        video.push(s);
-    }
-    if request.vertical {
-        // Even sizes, as the encoders want them; the scale afterwards brings it to 1080x1920.
-        video.push(format!(
-            "crop=w='trunc(min(iw,ih*9/16)*{:.4}/2)*2':h='trunc(ow*16/9/2)*2':x='(iw-ow)*{:.3}':y='(ih-oh)*{:.3}'",
-            request.crop_scale.clamp(0.2, 1.0),
-            request.crop_x.clamp(0.0, 1.0),
-            request.crop_y.clamp(0.0, 1.0)
-        ));
-    }
-    match (request.preset, request.vertical) {
-        (Preset::Original | Preset::Tracks, true) => video.push("scale=1080:1920:flags=lanczos".into()),
-        (Preset::Original | Preset::Tracks, false) => {}
-        (Preset::Discord, true) => video.push("scale=720:1280".into()),
-        (Preset::Discord, false) => video.push("scale=-2:'min(720,ih)'".into()),
-        (Preset::Gif, true) => video.push("fps=15,scale=360:640:flags=lanczos".into()),
-        (Preset::Gif, false) => video.push("fps=15,scale=480:-2:flags=lanczos".into()),
-    }
-    if request.vertical {
-        // A smaller frame rounds to sizes a hair off 9:16; the pixels stay square anyway.
-        video.push("setsar=1".into());
-    }
-    if request.preset == Preset::Discord && video_kbps < 2500 {
-        video.push("fps=30".into());
-    }
 
-    if gif {
-        // A palette of its own keeps the colours clean within 256 of them.
-        video.push("split[g0][g1]".into());
-        filters.push(format!("{head}{}", video.join(",")));
-        filters.push("[g0]palettegen=stats_mode=diff[pal]".into());
-        filters.push("[g1][pal]paletteuse=dither=bayer:bayer_scale=4[v]".into());
-    } else {
-        video.push(format!("format={}", encoder.export_pix_fmt));
-        filters.push(format!("{head}{}[v]", video.join(",")));
-    }
     // Cuts close the gaps in the sound too.
     let close = |from: &str, to: &str| -> Vec<String> {
         let cut = match &pick {
@@ -632,6 +732,7 @@ pub fn export(
             vec![format!("[{from}]{cut}[{to}]")]
         }
     };
+    let mut has_audio = !enabled.is_empty();
     if !enabled.is_empty() {
         let mut inputs = String::new();
         for (k, (i, volume, window, silent)) in enabled.iter().enumerate() {
@@ -655,10 +756,32 @@ pub fn export(
         } else {
             filters.push(format!("{inputs}amix=inputs={}:normalize=0:dropout_transition=0[mix]", enabled.len()));
         }
-        filters.extend(close("mix", "aout"));
+        if target.for_concat {
+            filters.extend(close("mix", "aout_raw"));
+            filters.push("[aout_raw]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[aout]".into());
+        } else {
+            filters.extend(close("mix", "aout"));
+        }
+    } else if target.for_concat {
+        // Concat parts always carry a 48 kHz stereo audio stream so they join with `-c copy`.
+        let silence_idx = 1 + texts.len();
+        args.extend(["-f".into(), "lavfi".into(), "-t".into(), format!("{length:.3}"), "-i".into(), "anullsrc=r=48000:cl=stereo".into()]);
+        filters.push(format!("[{silence_idx}:a]aformat=sample_fmts=fltp:channel_layouts=stereo[aout]"));
+        has_audio = true;
     }
-    args.extend(["-filter_complex".into(), filters.join(";"), "-map".into(), "[v]".into()]);
-    if enabled.is_empty() {
+
+    if !filters.is_empty() {
+        args.extend(["-filter_complex".into(), filters.join(";")]);
+    }
+    if copy_video {
+        args.extend(["-map".into(), "0:v:0".into(), "-c:v".into(), "copy".into()]);
+        if target.for_concat {
+            args.extend(["-bsf:v".into(), "h264_mp4toannexb".into()]);
+        }
+    } else {
+        args.extend(["-map".into(), "[v]".into()]);
+    }
+    if !has_audio {
         args.push("-an".into());
     } else {
         args.extend(["-map".into(), "[aout]".into()]);
@@ -674,18 +797,54 @@ pub fn export(
     }
     if gif {
         args.extend(["-loop".into(), "0".into()]);
-    } else {
+    } else if !copy_video {
         args.extend(crate::encoder::args(encoder, video_kbps));
         if encoder.codec == "libx264" {
             // The software encoder would otherwise take every core.
             args.extend(["-threads".into(), export_threads().to_string()]);
         }
-        if !separate {
-            args.extend(["-movflags".into(), "+faststart".into()]);
-        }
     }
-    args.extend(["-y".into(), ffmpeg::path_arg(out)]);
-    run(&args, length, out, on_progress, cancelled)
+    if target.for_concat {
+        args.extend(["-f".into(), "mpegts".into(), "-y".into(), ffmpeg::path_arg(out)]);
+        return run(&args, length, out, on_progress, cancelled);
+    }
+    let mp4 = !gif && !separate;
+    run_mp4_or_direct(&args, length, out, mp4, probed.as_ref(), enabled.len().max(1), &on_progress, cancelled)
+}
+
+/// Runs an export command. For MP4 outputs, reserves `moov` room at the front to avoid the
+/// full-file rewrite of `-movflags +faststart`, falling back to `+faststart` only if the
+/// reservation proved too small.
+#[allow(clippy::too_many_arguments)]
+fn run_mp4_or_direct(
+    base_args: &[String],
+    length: f64,
+    out: &Path,
+    mp4: bool,
+    probed: Option<&ffmpeg::MediaInfo>,
+    audio_tracks: usize,
+    on_progress: &impl Fn(f64),
+    cancelled: &dyn Fn() -> bool,
+) -> Result<()> {
+    if !mp4 {
+        let mut args = base_args.to_vec();
+        args.extend(["-y".into(), ffmpeg::path_arg(out)]);
+        return run(&args, length, out, on_progress, cancelled);
+    }
+    let fps = probed.map(|i| i.fps.round() as u32).filter(|&f| f > 0).unwrap_or(60).max(60);
+    let room = ffmpeg::moov_room(length, fps, audio_tracks);
+    let mut args = base_args.to_vec();
+    args.extend(["-moov_size".into(), room.to_string(), "-y".into(), ffmpeg::path_arg(out)]);
+    match run(&args, length, out, on_progress, cancelled) {
+        Ok(()) => Ok(()),
+        Err(e) if e.to_string().contains("reserved_moov_size is too small") => {
+            log::warn!("export reserved moov_size too small, retrying with +faststart");
+            let mut retry = base_args.to_vec();
+            retry.extend(["-movflags".into(), "+faststart".into(), "-y".into(), ffmpeg::path_arg(out)]);
+            run(&retry, length, out, on_progress, cancelled)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Runs an export's FFmpeg (its arguments include `-progress pipe:1` and the output `out`),
@@ -879,6 +1038,15 @@ impl Drop for Reaped {
 /// for the editor of `round`, in the shared media turn, and at a low priority. A reader
 /// thread does the counting; this one watches it, so the round ending or a stuck decoder
 /// ends the job even while no output arrives.
+/// Reads the channel count cached by `prepare` in sibling `info.json`, avoiding an extra
+/// `ffprobe` launch for every split track `a{n}.m4a`.
+fn cached_channels(audio: &Path) -> Option<u32> {
+    let idx: usize = audio.file_stem()?.to_str()?.strip_prefix('a')?.parse().ok()?;
+    let info_path = audio.parent()?.join("info.json");
+    let probed: Probed = serde_json::from_slice(&std::fs::read(info_path).ok()?).ok()?;
+    probed.channels.get(idx).copied().filter(|&c| c > 0)
+}
+
 pub fn waveform(audio: &Path, duration: f64, round: u64) -> Result<Vec<f32>> {
     let cached = audio.with_extension("peaks");
     let read_cache = || {
@@ -888,14 +1056,17 @@ pub fn waveform(audio: &Path, duration: f64, round: u64) -> Result<Vec<f32>> {
     if let Some(peaks) = read_cache() {
         return Ok(peaks);
     }
-    match media::run_needed(&media::Demand::new(round.max(1)), |wanted| {
+    match media::run_needed_shared(&media::Demand::new(round.max(1)), |wanted| {
         // Made by another request while this one waited.
         if let Some(peaks) = read_cache() {
             return Ok(peaks);
         }
         // Every channel the track has is counted as it is, never mixed down first: in a
         // mix, opposite channels cancel and a loud passage would look quiet.
-        let channels = ffmpeg::probe_while(audio, wanted)?.audio_channels.first().copied().unwrap_or(2);
+        let channels = match cached_channels(audio) {
+            Some(c) => c,
+            None => ffmpeg::probe_while(audio, wanted)?.audio_channels.first().copied().unwrap_or(2),
+        };
         decode_peaks(audio, duration, channels.clamp(1, 16) as usize, wanted, &cached)
     }) {
         media::Outcome::Done(peaks) => Ok(peaks),
@@ -968,12 +1139,38 @@ fn decode_peaks(
     Ok(peaks)
 }
 
+/// First frame index `n` where `n * PEAKS / frames > bar`, matching the per-frame bucket
+/// formula `(n * PEAKS / frames).min(PEAKS - 1)` without dividing on every frame.
+#[inline]
+fn next_bar_frame(bar: usize, frames: usize) -> usize {
+    if bar + 1 >= PEAKS {
+        return usize::MAX;
+    }
+    ((bar + 1) * frames).div_ceil(PEAKS)
+}
+
+/// Maximum absolute sample value across a slice of little-endian 16-bit samples.
+#[inline]
+fn max_abs_s16le(bytes: &[u8]) -> u16 {
+    let mut peak = 0u16;
+    for chunk in bytes.as_chunks::<2>().0 {
+        let v = i16::from_le_bytes(*chunk).unsigned_abs();
+        if v > peak {
+            peak = v;
+        }
+    }
+    peak
+}
+
 /// The loudest sample of any channel per bar, from interleaved 16-bit audio.
 fn count_peaks(mut input: impl std::io::Read, frames: usize, channels: usize) -> std::io::Result<Vec<u16>> {
+    let frames = frames.max(1);
     let frame_bytes = 2 * channels;
     let mut peaks = vec![0u16; PEAKS];
     let mut buf = vec![0u8; 256 * 1024];
     let (mut n, mut used) = (0usize, 0usize);
+    let mut bar = 0usize;
+    let mut next_bar = next_bar_frame(bar, frames);
     loop {
         let read = input.read(&mut buf[used..])?;
         if read == 0 {
@@ -981,12 +1178,26 @@ fn count_peaks(mut input: impl std::io::Read, frames: usize, channels: usize) ->
         }
         used += read;
         // A frame holds one sample per channel; a partial one waits for the next read.
-        let whole = used / frame_bytes * frame_bytes;
-        for frame in buf[..whole].chunks_exact(frame_bytes) {
-            let loudest = frame.as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s).unsigned_abs()).max().unwrap_or(0);
-            let bar = (n * PEAKS / frames.max(1)).min(PEAKS - 1);
-            peaks[bar] = peaks[bar].max(loudest);
-            n += 1;
+        let whole_frames = used / frame_bytes;
+        let whole = whole_frames * frame_bytes;
+        let mut off = 0usize;
+        let mut left = whole_frames;
+        while left > 0 {
+            while n >= next_bar && bar + 1 < PEAKS {
+                bar += 1;
+                next_bar = next_bar_frame(bar, frames);
+            }
+            let take = left.min(next_bar.saturating_sub(n));
+            let bytes = take * frame_bytes;
+            // All samples in `take` frames belong to `bar`, so the loudest sample across
+            // every channel and frame is the bar's peak.
+            let chunk_peak = max_abs_s16le(&buf[off..off + bytes]);
+            if chunk_peak > peaks[bar] {
+                peaks[bar] = chunk_peak;
+            }
+            off += bytes;
+            n += take;
+            left -= take;
         }
         buf.copy_within(whole..used, 0);
         used -= whole;
@@ -1466,6 +1677,25 @@ mod tests {
         assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
         stopper.join().unwrap();
         drop(pipe);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stream_copy_export_preserves_video_and_duration() {
+        if ffmpeg::missing_for_test() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("replix-copy-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let clip = sample_clip(&dir);
+        let out = dir.join("copied.mp4");
+        export(&clip, &plain(3.0), &["Game".into()], crate::encoder::software(), &out, |_| {}, &|| false).unwrap();
+        let info = ffmpeg::probe(&out).unwrap();
+        assert_eq!((info.width, info.height), (320, 180));
+        assert_eq!(info.video_codec.as_deref(), Some("h264"));
+        assert!((info.duration - 3.0).abs() < 0.2, "duration {}", info.duration);
+        assert_eq!(info.audio_channels.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

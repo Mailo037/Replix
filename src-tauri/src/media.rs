@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use parking_lot::{Mutex, MutexGuard};
+use parking_lot::{Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 /// Who needs a job: 0 for the library (ahead of time), n for the editor in round n.
 /// Rounds only grow, and a job needed by both keeps the editor's, the stronger claim.
@@ -151,7 +151,7 @@ pub fn new_page() -> u64 {
 
 /// Tests that end rounds take turns: ending one ends every earlier one too.
 #[cfg(test)]
-pub fn test_rounds() -> (MutexGuard<'static, ()>, u64) {
+pub fn test_rounds() -> (parking_lot::MutexGuard<'static, ()>, u64) {
     static ROUNDS: Mutex<()> = parking_lot::const_mutex(());
     let held = ROUNDS.lock();
     // Work ahead of time runs only while Replix has the focus; tests start with it.
@@ -159,16 +159,27 @@ pub fn test_rounds() -> (MutexGuard<'static, ()>, u64) {
     (held, STOPPED_ROUND.load(Ordering::Relaxed) + 1)
 }
 
-static TURN: Mutex<()> = parking_lot::const_mutex(());
+static TURN: RwLock<()> = parking_lot::const_rwlock(());
 /// Editor jobs waiting for the turn; work made ahead of time gives way to them.
 static EDITOR_WAITING: AtomicUsize = AtomicUsize::new(0);
 
-fn turn(demand: &Demand) -> MutexGuard<'static, ()> {
+fn turn(demand: &Demand) -> RwLockWriteGuard<'static, ()> {
     if !demand.for_editor() {
-        return TURN.lock();
+        return TURN.write();
     }
     EDITOR_WAITING.fetch_add(1, Ordering::Relaxed);
-    let turn = TURN.lock();
+    let turn = TURN.write();
+    EDITOR_WAITING.fetch_sub(1, Ordering::Relaxed);
+    wake();
+    turn
+}
+
+fn shared_turn(demand: &Demand) -> RwLockReadGuard<'static, ()> {
+    if !demand.for_editor() {
+        return TURN.read();
+    }
+    EDITOR_WAITING.fetch_add(1, Ordering::Relaxed);
+    let turn = TURN.read();
     EDITOR_WAITING.fetch_sub(1, Ordering::Relaxed);
     wake();
     turn
@@ -213,7 +224,7 @@ pub fn run<T>(demand: &Demand, work: impl FnOnce(&(dyn Fn() -> bool + Sync)) -> 
 /// Like `run` for work made ahead of time that can as well be left for later: when the
 /// turn is taken, by an editor's long waveform say, it stops at once instead of waiting.
 pub fn run_if_free<T>(demand: &Demand, work: impl FnOnce(&(dyn Fn() -> bool + Sync)) -> anyhow::Result<T>) -> Outcome<T> {
-    let Some(turn) = TURN.try_lock() else { return Outcome::Stopped };
+    let Some(turn) = TURN.try_write() else { return Outcome::Stopped };
     let outcome = run_holding(turn, demand, work);
     wake();
     outcome
@@ -223,8 +234,12 @@ fn run_in_turn<T>(demand: &Demand, work: impl FnOnce(&(dyn Fn() -> bool + Sync))
     run_holding(turn(demand), demand, work)
 }
 
-fn run_holding<T>(
-    _turn: MutexGuard<'static, ()>,
+fn run_in_shared<T>(demand: &Demand, work: impl FnOnce(&(dyn Fn() -> bool + Sync)) -> anyhow::Result<T>) -> Outcome<T> {
+    run_holding(shared_turn(demand), demand, work)
+}
+
+fn run_holding<G, T>(
+    _turn: G,
     demand: &Demand,
     work: impl FnOnce(&(dyn Fn() -> bool + Sync)) -> anyhow::Result<T>,
 ) -> Outcome<T> {
@@ -252,6 +267,20 @@ fn run_holding<T>(
 pub fn run_needed<T>(demand: &Demand, work: impl Fn(&(dyn Fn() -> bool + Sync)) -> anyhow::Result<T>) -> Outcome<T> {
     loop {
         match run(demand, &work) {
+            Outcome::Stopped if demand.alive() && wait_until_wanted(demand) => continue,
+            other => return other,
+        }
+    }
+}
+
+/// Like `run_needed`, for lightweight single-threaded editor jobs (such as decoding separate
+/// audio tracks for waveforms) that can run concurrently with each other while still keeping
+/// background work and filmstrips out of the way.
+pub fn run_needed_shared<T>(demand: &Demand, work: impl Fn(&(dyn Fn() -> bool + Sync)) -> anyhow::Result<T>) -> Outcome<T> {
+    loop {
+        let outcome = run_in_shared(demand, &work);
+        wake();
+        match outcome {
             Outcome::Stopped if demand.alive() && wait_until_wanted(demand) => continue,
             other => return other,
         }

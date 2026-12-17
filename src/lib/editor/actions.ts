@@ -5,7 +5,11 @@
  * `now` the press itself counts as the first move; with `stop` the press goes no further,
  * so a handle on a lane does not also move the playhead.
  */
-export function follow(e: PointerEvent, move: (ev: PointerEvent) => void, opts: { now?: boolean; stop?: boolean } = {}) {
+export function follow(
+  e: PointerEvent,
+  move: (ev: PointerEvent) => void,
+  opts: { now?: boolean; stop?: boolean; done?: () => void } = {},
+) {
   // Only the main button drags; the right one opens the timeline's menu where it is.
   if (e.button !== 0) return;
   e.preventDefault();
@@ -13,19 +17,41 @@ export function follow(e: PointerEvent, move: (ev: PointerEvent) => void, opts: 
   const target = e.currentTarget as HTMLElement;
   target.setPointerCapture(e.pointerId);
   if (opts.now) move(e);
-  const up = () => {
-    target.removeEventListener("pointermove", move);
-    target.removeEventListener("pointerup", up);
+  // Coalesce high-polling-rate pointer moves (500–1000 Hz gaming mice) to one update per
+  // animation frame, flushing the last position on release so drags stay exact.
+  let pending: PointerEvent | null = null;
+  let frame = 0;
+  const flush = () => {
+    frame = 0;
+    if (!pending) return;
+    const ev = pending;
+    pending = null;
+    move(ev);
   };
-  target.addEventListener("pointermove", move);
+  const onMove = (ev: PointerEvent) => {
+    pending = ev;
+    if (!frame) frame = requestAnimationFrame(flush);
+  };
+  const up = () => {
+    if (frame) {
+      cancelAnimationFrame(frame);
+      flush();
+    }
+    target.removeEventListener("pointermove", onMove);
+    target.removeEventListener("pointerup", up);
+    target.removeEventListener("pointercancel", up);
+    opts.done?.();
+  };
+  target.addEventListener("pointermove", onMove);
   target.addEventListener("pointerup", up);
+  target.addEventListener("pointercancel", up);
 }
 
 /** The time under a pointer on a lane that spans the whole clip. */
-export function timeAt(lane: HTMLElement, clientX: number, duration: number): number {
-  const rect = lane.getBoundingClientRect();
-  if (!rect.width) return 0;
-  return Math.min(Math.max(0, ((clientX - rect.left) / rect.width) * duration), duration);
+export function timeAt(lane: HTMLElement, clientX: number, duration: number, rect?: DOMRect): number {
+  const box = rect ?? lane.getBoundingClientRect();
+  if (!box.width) return 0;
+  return Math.min(Math.max(0, ((clientX - box.left) / box.width) * duration), duration);
 }
 
 /** Closes a menu or panel when the pointer goes down elsewhere or Escape is pressed. */

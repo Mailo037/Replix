@@ -93,13 +93,15 @@ pub const CANDIDATES: &[Encoder] = &[
     encoder("nvenc-copy", "NVIDIA NVENC (copy)", "h264_nvenc", ",hwdownload,format=bgra", "yuv420p"),
     encoder("amf", "AMD AMF", "h264_amf", "", "yuv420p"),
     encoder("amf-copy", "AMD AMF (copy)", "h264_amf", ",hwdownload,format=bgra", "yuv420p"),
-    encoder("qsv-copy", "Intel Quick Sync", "h264_qsv", ",hwdownload,format=bgra,format=nv12", "nv12"),
+    encoder("qsv", "Intel Quick Sync", "h264_qsv", ",hwmap=derive_device=qsv,scale_qsv=format=nv12", "nv12"),
+    encoder("qsv-copy", "Intel Quick Sync (copy)", "h264_qsv", ",hwdownload,format=bgra,format=nv12", "nv12"),
     encoder("x264", "Software (x264)", "libx264", ",hwdownload,format=bgra,format=yuv420p", "yuv420p"),
     hevc("nvenc-hevc", "NVIDIA NVENC HEVC", "hevc_nvenc", "", "yuv420p"),
     hevc("nvenc-copy-hevc", "NVIDIA NVENC HEVC (copy)", "hevc_nvenc", ",hwdownload,format=bgra", "yuv420p"),
     hevc("amf-hevc", "AMD AMF HEVC", "hevc_amf", "", "yuv420p"),
     hevc("amf-copy-hevc", "AMD AMF HEVC (copy)", "hevc_amf", ",hwdownload,format=bgra", "yuv420p"),
-    hevc("qsv-copy-hevc", "Intel Quick Sync HEVC", "hevc_qsv", ",hwdownload,format=bgra,format=nv12", "nv12"),
+    hevc("qsv-hevc", "Intel Quick Sync HEVC", "hevc_qsv", ",hwmap=derive_device=qsv,scale_qsv=format=nv12", "nv12"),
+    hevc("qsv-copy-hevc", "Intel Quick Sync HEVC (copy)", "hevc_qsv", ",hwdownload,format=bgra,format=nv12", "nv12"),
 ];
 
 /// H.264 best first, the software one last as it always works; then HEVC, which only the

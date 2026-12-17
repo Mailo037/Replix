@@ -36,6 +36,11 @@
   }
 </script>
 
+<!-- Four bounded dim regions replace a 9999px box-shadow over the playing video. -->
+<span class="shade" aria-hidden="true" style:left="0" style:top="0" style:right="0" style:height="{box.top * 100}%"></span>
+<span class="shade" aria-hidden="true" style:left="0" style:bottom="0" style:right="0" style:height="{(1 - box.top - box.height) * 100}%"></span>
+<span class="shade" aria-hidden="true" style:left="0" style:top="{box.top * 100}%" style:width="{box.left * 100}%" style:height="{box.height * 100}%"></span>
+<span class="shade" aria-hidden="true" style:right="0" style:top="{box.top * 100}%" style:width="{(1 - box.left - box.width) * 100}%" style:height="{box.height * 100}%"></span>
 <button
   type="button"
   class="crop"
@@ -58,9 +63,13 @@
 </button>
 
 <style>
+  .shade {
+    position: absolute;
+    background: rgb(10 10 9 / 0.8);
+    pointer-events: none;
+  }
   .crop {
     position: absolute;
-    box-shadow: 0 0 0 9999px rgb(10 10 9 / 0.8);
     padding: 0;
     border: 2px solid var(--accent);
     border-radius: 10px;

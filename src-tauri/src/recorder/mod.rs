@@ -200,9 +200,11 @@ impl Recorder {
         }));
         let encoders = Arc::new(Mutex::new(Vec::new()));
         let live_marks = Arc::new(Mutex::new(None));
+        let excluded_exes = settings.excluded_exes();
         let worker = Worker {
             app,
             settings,
+            excluded_exes,
             status: status.clone(),
             encoders: encoders.clone(),
             live_marks: live_marks.clone(),
@@ -224,6 +226,8 @@ impl Recorder {
 struct Worker {
     app: AppHandle,
     settings: Settings,
+    /// Cached lower-case excluded executable names, rebuilt only when settings change.
+    excluded_exes: Vec<String>,
     status: Arc<Mutex<Status>>,
     encoders: Arc<Mutex<Vec<&'static Encoder>>>,
     live_marks: Arc<Mutex<Option<LiveMarks>>>,
@@ -366,6 +370,7 @@ impl Worker {
                     None => settings.capture_differs(&self.settings),
                 };
                 self.settings = *settings;
+                self.excluded_exes = self.settings.excluded_exes();
                 if restart {
                     if let Some(mut p) = self.pipeline.take() {
                         p.stop();
@@ -482,7 +487,7 @@ impl Worker {
             }
         }
 
-        let excluded = self.settings.excluded_exes();
+        let excluded = &self.excluded_exes;
         let mut failed = None;
         if let Some(p) = self.pipeline.as_mut() {
             if !p.alive() {
@@ -508,9 +513,9 @@ impl Worker {
                 }
                 Self::picture_session(&self.app, p);
                 p.trim(p.settings.buffer_seconds);
-                p.watch_privacy(&excluded);
+                p.watch_privacy(excluded);
                 if p.last_poll.elapsed() > Duration::from_secs(2) {
-                    for kind in p.router.poll(&excluded) {
+                    for kind in p.router.poll(excluded) {
                         let title = match kind {
                             audio::TrackKind::Mic => tr("Microphone"),
                             audio::TrackKind::Desktop => tr("Desktop"),

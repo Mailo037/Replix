@@ -188,9 +188,17 @@ pub struct MediaInfo {
     pub duration: f64,
     pub width: u32,
     pub height: u32,
+    /// Video codec name from ffprobe (e.g. "h264", "hevc"), when present.
+    pub video_codec: Option<String>,
+    /// Video codec profile and pixel format (e.g. "High", "yuv420p"), used to verify
+    /// whether multiple clips share identical stream parameters for lossless concat.
+    pub video_profile: Option<String>,
+    pub pix_fmt: Option<String>,
     pub audio_titles: Vec<Option<String>>,
     /// Channels of each audio stream, in the same order.
     pub audio_channels: Vec<u32>,
+    /// Codec name of each audio stream (e.g. "aac"), in the same order.
+    pub audio_codecs: Vec<Option<String>>,
     /// Frames a second of the picture; 0 when unknown.
     pub fps: f64,
 }
@@ -207,6 +215,8 @@ struct ProbeOut {
 struct ProbeStream {
     codec_type: Option<String>,
     codec_name: Option<String>,
+    profile: Option<String>,
+    pix_fmt: Option<String>,
     nb_read_packets: Option<String>,
     width: Option<u32>,
     height: Option<u32>,
@@ -232,7 +242,7 @@ pub fn probe(path: &Path) -> Result<MediaInfo> {
 /// Like `probe`, stopped as soon as `keep_going` says no.
 pub fn probe_while(path: &Path, keep_going: &(dyn Fn() -> bool + Sync)) -> Result<MediaInfo> {
     let mut cmd = Command::new(tool("ffprobe"));
-    cmd.args(["-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height,channels,avg_frame_rate:stream_tags=title,name,handler_name", "-of", "json"])
+    cmd.args(["-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,profile,pix_fmt,width,height,channels,avg_frame_rate:stream_tags=title,name,handler_name", "-of", "json"])
         .arg(path);
     let out = probe_output(cmd, PROBE_LIMIT, keep_going)?;
     let parsed: ProbeOut = serde_json::from_slice(&out)?;
@@ -249,16 +259,64 @@ pub fn probe_while(path: &Path, keep_going: &(dyn Fn() -> bool + Sync)) -> Resul
             Some("video") if info.width == 0 => {
                 info.width = stream.width.unwrap_or(0);
                 info.height = stream.height.unwrap_or(0);
+                info.video_codec = stream.codec_name;
+                info.video_profile = stream.profile;
+                info.pix_fmt = stream.pix_fmt;
                 info.fps = stream.avg_frame_rate.as_deref().and_then(frame_rate).unwrap_or(0.0);
             }
             Some("audio") => {
                 info.audio_titles.push(track_title(&stream.tags));
                 info.audio_channels.push(stream.channels.unwrap_or(2));
+                info.audio_codecs.push(stream.codec_name);
             }
             _ => {}
         }
     }
     Ok(info)
+}
+
+/// Whether `path` has a video keyframe within `tolerance` seconds of `at`.
+/// Used to decide when a trimmed export can stream-copy video without leaving hidden
+/// frames ahead of the cut point.
+pub fn has_keyframe_near(path: &Path, at: f64, tolerance: f64) -> bool {
+    if at <= tolerance {
+        return true;
+    }
+    let from = (at - tolerance).max(0.0);
+    let to = at + tolerance + 0.05;
+    let mut cmd = Command::new(tool("ffprobe"));
+    cmd.args([
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-read_intervals",
+        &format!("{from:.3}%{to:.3}"),
+        "-show_entries",
+        "packet=pts_time,flags",
+        "-of",
+        "csv=p=0",
+    ])
+    .arg(path);
+    let Ok(out) = probe_output(cmd, Duration::from_secs(5), &|| true) else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(&out);
+    text.lines().any(|line| {
+        let mut parts = line.split(',');
+        let Some(ts) = parts.next().and_then(|s| s.trim().parse::<f64>().ok()) else {
+            return false;
+        };
+        let is_key = parts.next().is_some_and(|flags| flags.contains('K'));
+        is_key && (ts - at).abs() <= tolerance
+    })
+}
+
+/// Bytes an MP4 index needs for this much video, with plenty of margin: a few bytes for
+/// each video frame and audio packet. Unused room stays behind as padding.
+pub fn moov_room(seconds: f64, fps: u32, tracks: usize) -> u64 {
+    let per_second = fps.max(1) as u64 * 32 + tracks as u64 * 47 * 16;
+    64 * 1024 + (seconds.max(0.0) as u64 + 4) * per_second
 }
 
 /// "60000/1001" as 59.94; "0/0" (unknown) as None.

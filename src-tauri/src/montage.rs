@@ -90,10 +90,9 @@ fn markers_in(request: &ExportRequest, markers: &[Marker]) -> Vec<Marker> {
         .collect()
 }
 
-/// What the montage is made of, once each part is exported: its file, length and markers.
+/// What the montage is made of, once each part is exported: its length and markers.
 struct Made {
-    file: PathBuf,
-    info: ffmpeg::MediaInfo,
+    duration: f64,
     markers: Vec<Marker>,
 }
 
@@ -112,63 +111,117 @@ pub fn combine(
         bail!(crate::i18n::tr("Pick at least two videos to combine."));
     }
     std::fs::create_dir_all(work)?;
-    // Each part is one step, the joining the last.
-    let steps = parts.len() as f64 + 1.0;
-    let mut made = Vec::new();
-    for (i, part) in parts.iter().enumerate() {
-        let request = request_for(&part.meta, defaults);
-        let file = work.join(format!("part{i}.mp4"));
+    let requests: Vec<ExportRequest> = parts.iter().map(|p| request_for(&p.meta, defaults)).collect();
+
+    // Probe source headers in parallel so we know the final size and highest frame rate
+    // up front: every part is then encoded once at those exact settings and concatenated
+    // losslessly with `-c copy`, instead of encoding every clip twice.
+    let infos: Vec<ffmpeg::MediaInfo> = std::thread::scope(|scope| {
+        let jobs: Vec<_> = parts
+            .iter()
+            .map(|p| scope.spawn(|| ffmpeg::probe(&p.source).unwrap_or_default()))
+            .collect();
+        jobs.into_iter().map(|j| j.join().unwrap_or_default()).collect()
+    });
+    let (width, height) = if requests[0].vertical {
+        (1080, 1920)
+    } else {
+        let w = if infos[0].width > 0 { infos[0].width } else { parts[0].meta.width };
+        let h = if infos[0].height > 0 { infos[0].height } else { parts[0].meta.height };
+        (w.max(2) & !1, h.max(2) & !1)
+    };
+    let fps = infos.iter().map(|i| i.fps).fold(0.0, f64::max).clamp(24.0, 120.0).round();
+
+    // If every clip has identical H.264 stream parameters, matching size/fps, no video
+    // edits, and keyframe-aligned trim start, stream-copy all video without re-encoding.
+    let copy_video_for_concat = infos[0].video_codec.as_deref() == Some("h264")
+        && infos[0].video_profile.is_some()
+        && infos[0].pix_fmt.is_some()
+        && parts.iter().zip(&requests).zip(&infos).all(|((part, req), info)| {
+            let start = req.trim_start.max(0.0);
+            let untouched = !req.vertical
+                && req.texts.iter().all(|t| t.png.is_empty() || t.end <= t.start)
+                && editor::kept(req).len() == 1
+                && editor::pieces(req).iter().all(|p| p.2 >= 1.0);
+            let matching = info.video_codec.as_deref() == Some("h264")
+                && info.video_profile == infos[0].video_profile
+                && info.pix_fmt == infos[0].pix_fmt
+                && info.width == width
+                && info.height == height
+                && (info.fps - fps).abs() < 0.5;
+            untouched && matching && ffmpeg::has_keyframe_near(&part.source, start, 0.05)
+        });
+
+    let target = editor::ExportTarget {
+        video: (!copy_video_for_concat).then_some((width, height, fps)),
+        for_concat: true,
+        copy_video_for_concat,
+    };
+    let total_parts = parts.len() as f64;
+    let mut made = Vec::with_capacity(parts.len());
+    for (i, (part, request)) in parts.iter().zip(&requests).enumerate() {
+        let file = work.join(format!("part{i}.ts"));
         let names: Vec<String> = part.meta.tracks.iter().map(|t| t.name.clone()).collect();
-        editor::export(&part.source, &request, &names, encoder, &file, |p| on_progress((i as f64 + p) / steps), cancelled)?;
-        let info = ffmpeg::probe(&file)?;
+        editor::export_with(
+            &part.source,
+            request,
+            &names,
+            encoder,
+            &file,
+            &target,
+            |p| on_progress(((i as f64 + p) / total_parts) * 0.98),
+            cancelled,
+        )?;
+        let planned: f64 = editor::pieces(request).iter().map(|(a, b, f)| (b - a) / f).sum();
+        let duration = ffmpeg::probe(&file).ok().map(|m| m.duration).filter(|&d| d > 0.0).unwrap_or(planned);
         let mut markers = vec![Marker { at: 0.0, name: part.meta.title.clone(), icon: String::new() }];
-        markers.extend(markers_in(&request, &part.meta.markers));
-        made.push(Made { file, info, markers });
+        markers.extend(markers_in(request, &part.meta.markers));
+        made.push(Made { duration, markers });
     }
 
-    // The first part decides the size; the frame rate is the highest, so nothing gets choppier.
-    let (width, height) = (made[0].info.width.max(2) & !1, made[0].info.height.max(2) & !1);
-    let fps = made.iter().map(|m| m.info.fps).fold(0.0, f64::max).clamp(24.0, 120.0).round();
-    let length: f64 = made.iter().map(|m| m.info.duration).sum();
+    let length: f64 = made.iter().map(|m| m.duration).sum();
+    let list_path = work.join("list.txt");
+    let list_body: String = (0..made.len()).map(|i| format!("file 'part{i}.ts'\n")).collect();
+    std::fs::write(&list_path, list_body)?;
 
-    let mut args: Vec<String> = ["-hide_banner", "-loglevel", "error", "-nostdin", "-progress", "pipe:1"].map(String::from).into();
-    args.extend(["-threads".into(), editor::export_threads().to_string()]);
-    for m in &made {
-        args.extend(["-i".into(), ffmpeg::path_arg(&m.file)]);
+    let room = ffmpeg::moov_room(length, fps as u32, 1);
+    let base: Vec<String> = vec![
+        "-hide_banner".into(),
+        "-loglevel".into(),
+        "error".into(),
+        "-nostdin".into(),
+        "-progress".into(),
+        "pipe:1".into(),
+        "-f".into(),
+        "concat".into(),
+        "-safe".into(),
+        "0".into(),
+        "-i".into(),
+        ffmpeg::path_arg(&list_path),
+        "-c".into(),
+        "copy".into(),
+        "-bsf:a".into(),
+        "aac_adtstoasc".into(),
+    ];
+    let mut args = base.clone();
+    args.extend(["-moov_size".into(), room.to_string(), "-f".into(), "mp4".into(), "-y".into(), ffmpeg::path_arg(out)]);
+    let joined = editor::run(&args, length, out, |p| on_progress(0.98 + p * 0.02), cancelled);
+    match joined {
+        Ok(()) => {}
+        Err(e) if e.to_string().contains("reserved_moov_size is too small") => {
+            log::warn!("montage reserved moov_size too small, retrying with +faststart");
+            let mut retry = base;
+            retry.extend(["-movflags".into(), "+faststart".into(), "-f".into(), "mp4".into(), "-y".into(), ffmpeg::path_arg(out)]);
+            editor::run(&retry, length, out, |p| on_progress(0.98 + p * 0.02), cancelled)?;
+        }
+        Err(e) => return Err(e),
     }
-    // A part without sound (every track muted) gets silence of its length, as joining needs
-    // sound from each.
-    let mut next_input = made.len();
-    let mut filters = Vec::new();
-    let mut joined = String::new();
-    for (i, m) in made.iter().enumerate() {
-        filters.push(format!(
-            "[{i}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format={}[v{i}]",
-            encoder.export_pix_fmt
-        ));
-        let sound = if m.info.audio_channels.is_empty() {
-            args.extend(["-f".into(), "lavfi".into(), "-t".into(), format!("{:.3}", m.info.duration), "-i".into(), "anullsrc=r=48000:cl=stereo".into()]);
-            next_input += 1;
-            format!("{}:a", next_input - 1)
-        } else {
-            format!("{i}:a:0")
-        };
-        filters.push(format!("[{sound}]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a{i}]"));
-        joined.push_str(&format!("[v{i}][a{i}]"));
-    }
-    filters.push(format!("{joined}concat=n={}:v=1:a=1[v][a]", made.len()));
-    args.extend(["-filter_complex".into(), filters.join(";"), "-map".into(), "[v]".into(), "-map".into(), "[a]".into()]);
-    args.extend(crate::encoder::args(encoder, 16_000));
-    args.extend(ffmpeg::aac("a", 192));
-    args.extend(["-movflags", "+faststart", "-y"].map(String::from));
-    args.push(ffmpeg::path_arg(out));
-    editor::run(&args, length, out, |p| on_progress((parts.len() as f64 + p) / steps), cancelled)?;
 
     let mut markers = Vec::new();
     let mut offset = 0.0;
     for m in &made {
         markers.extend(m.markers.iter().map(|k| Marker { at: offset + k.at, ..k.clone() }));
-        offset += m.info.duration;
+        offset += m.duration;
     }
     Ok((length, markers))
 }

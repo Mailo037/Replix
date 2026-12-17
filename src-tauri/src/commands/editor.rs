@@ -297,7 +297,7 @@ pub async fn extract_track(app: AppHandle, id: String, track: usize, title: Stri
         let source = state.path_of(&id)?;
         let root = state.settings.lock().clips_dir.clone();
         let out = library::export_path(&root, &title, "m4a");
-        let mut args: Vec<String> = vec![
+        let base: Vec<String> = vec![
             "-y".into(),
             "-ss".into(),
             format!("{:.3}", start.max(0.0)),
@@ -309,11 +309,17 @@ pub async fn extract_track(app: AppHandle, id: String, track: usize, title: Stri
             format!("0:a:{track}"),
             "-vn".into(),
         ];
-        args.extend(ffmpeg::aac("a", 192));
-        args.push(ffmpeg::path_arg(&out));
-        if let Err(e) = ffmpeg::run(&args) {
-            let _ = std::fs::remove_file(&out);
-            return Err(err(e));
+        // Stream-copy AAC tracks without re-encoding; fall back to AAC for other imported codecs.
+        let mut copy = base.clone();
+        copy.extend(["-c:a".into(), "copy".into(), ffmpeg::path_arg(&out)]);
+        if ffmpeg::run(&copy).is_err() {
+            let mut encode = base;
+            encode.extend(ffmpeg::aac("a", 192));
+            encode.push(ffmpeg::path_arg(&out));
+            if let Err(e) = ffmpeg::run(&encode) {
+                let _ = std::fs::remove_file(&out);
+                return Err(err(e));
+            }
         }
         Ok(out.to_string_lossy().into_owned())
     })

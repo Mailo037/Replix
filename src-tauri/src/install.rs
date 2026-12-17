@@ -121,15 +121,22 @@ pub fn start(app: &AppHandle) {
         .name("ffmpeg-setup".into())
         .spawn(move || {
             #[cfg(windows)]
-            let result = app.path().app_local_data_dir().context("no data folder").and_then(|data| prepare(&|step| set(&app, step), &data.join("ffmpeg")));
+            let result = app
+                .path()
+                .app_local_data_dir()
+                .context("no data folder")
+                .and_then(|data| prepare(&|step| set(&app, step), &data.join("ffmpeg")));
             #[cfg(unix)]
-            let result = find_system();
+            let result = find_system().map(|dir| (dir, false));
             match result {
-                Ok(dir) => {
+                Ok((dir, installed)) => {
                     let _ = READY.set(dir);
                     set(&app, Setup::Ready);
-                    // Thumbnails and details that failed without FFmpeg are worth another try.
-                    let _ = app.emit("library-changed", ());
+                    // Only trigger a rescan if FFmpeg was just installed (not already ready
+                    // on startup, where the page already ran its initial library scan).
+                    if installed {
+                        let _ = app.emit("library-changed", ());
+                    }
                 }
                 Err(e) => {
                     log::error!("FFmpeg setup failed: {e:#}");
@@ -201,11 +208,11 @@ fn check_system(dir: &Path) -> Result<()> {
 }
 
 #[cfg(windows)]
-fn prepare(report: &dyn Fn(Setup), root: &Path) -> Result<PathBuf> {
+fn prepare(report: &dyn Fn(Setup), root: &Path) -> Result<(PathBuf, bool)> {
     let dir = root.join(VERSION);
     if TOOLS.iter().all(|(name, _)| dir.join(name).is_file()) {
         remove_others(root);
-        return Ok(dir);
+        return Ok((dir, false));
     }
     std::fs::create_dir_all(root).context("the FFmpeg folder could not be made")?;
     let part = root.join(format!("{VERSION}.part"));
@@ -227,7 +234,7 @@ fn prepare(report: &dyn Fn(Setup), root: &Path) -> Result<PathBuf> {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::rename(&part, &dir).context("FFmpeg could not be put in place")?;
     remove_others(root);
-    Ok(dir)
+    Ok((dir, true))
 }
 
 /// Replix up to 0.1.5 installed FFmpeg next to itself. When that copy is the pinned build
@@ -405,7 +412,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("8.0.0")).unwrap();
         let steps = Mutex::new(Vec::new());
-        let dir = prepare(&|s| steps.lock().push(s), &root).unwrap();
+        let (dir, installed) = prepare(&|s| steps.lock().push(s), &root).unwrap();
+        assert!(installed);
         assert_eq!(dir, root.join(VERSION));
         for (name, _) in TOOLS {
             assert!(dir.join(name).is_file(), "{name}");
@@ -419,7 +427,7 @@ mod tests {
         assert!(steps.contains(&Setup::Unpacking));
         // A second start finds it in place and downloads nothing.
         let again = Mutex::new(Vec::new());
-        assert_eq!(prepare(&|s| again.lock().push(s), &root).unwrap(), dir);
+        assert_eq!(prepare(&|s| again.lock().push(s), &root).unwrap(), (dir, false));
         assert!(again.into_inner().is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }

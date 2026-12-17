@@ -87,7 +87,7 @@
     function tick() {
       const video = ed.video;
       if (!ed.playing || !video) return;
-      ed.current = video.currentTime;
+      if (video.currentTime !== ed.current) ed.current = video.currentTime;
       // Removed parts are jumped over, as they will be in the export.
       const cut = ed.cuts.find(([a, b]) => ed.current >= a && ed.current < b - 0.02);
       if (cut && cut[1] < ed.playEnd) ed.seek(cut[1]);
@@ -147,24 +147,34 @@
     if (!store.focused && untrack(() => ed.playing)) ed.pause();
   });
 
+  const hasTimedTracks = $derived(ed.edits.some((e) => e && (e.start != null || e.end != null || (e.silent?.length ?? 0) > 0)));
+
   $effect(() => {
+    // Only depend on `ed.current` (60–144 Hz during playback) when at least one track has
+    // time-scoped start/end/silent intervals.
+    const now = hasTimedTracks ? ed.current : 0;
+    const master = ed.masterVolume;
+    const hearing = ed.hearing;
     ed.audios.forEach((audio, i) => {
       if (!audio) return;
       const edit = ed.edits[i];
       // Outside its own start and end the track is silent, as it will be in the export.
       const heard =
-        edit?.enabled && ed.current >= (edit.start ?? 0) && ed.current <= (edit.end ?? Infinity) && !inRanges(edit.silent, ed.current);
+        edit?.enabled &&
+        !edit.removed &&
+        (!hasTimedTracks || (now >= (edit.start ?? 0) && now <= (edit.end ?? Infinity) && !inRanges(edit.silent, now)));
       // The preview can't go above full volume; the export can. The player's own volume
       // (full screen) only changes what is heard here.
-      audio.volume = heard ? Math.min(1, edit.volume * ed.masterVolume) * ed.hearing : 0;
+      const vol = heard ? Math.min(1, edit.volume * master) * hearing : 0;
+      if (audio.volume !== vol) audio.volume = vol;
     });
   });
 
   // A slow part plays slower in the preview too; the sound keeps its pitch, as in the export.
   $effect(() => {
     const rate = ed.rate;
-    if (ed.video) ed.video.playbackRate = rate;
-    for (const audio of ed.audios) if (audio) audio.playbackRate = rate;
+    if (ed.video && ed.video.playbackRate !== rate) ed.video.playbackRate = rate;
+    for (const audio of ed.audios) if (audio && audio.playbackRate !== rate) audio.playbackRate = rate;
   });
 
   // Markers are part of the clip, not of a draft: a change is saved at once.
@@ -180,32 +190,119 @@
   });
 
   // Undo history. A quick run of changes (dragging a handle, moving a slider) settles into
-  // one entry. Markers are in it too, so Ctrl+Z brings back one taken away by mistake.
+  // one entry without running `JSON.stringify` on every drag frame. Bulky text overlay PNGs
+  // are interned in `pngPool` so up to 100 history entries stay tiny in memory.
   const history = new History();
+  const pngPool = new Map<string, string>();
+  const pngIds = new Map<string, string>();
+  let nextPngId = 0;
   let settle = 0;
-  const snapshot = $derived(ed.data ? JSON.stringify({ ...ed.draft(), markers: $state.snapshot(ed.markers) }) : "");
+  let dirtyUndo = $state(false);
+  let restoring = false;
+
+  function internPng(png: string): string {
+    if (!png) return "";
+    let key = pngIds.get(png);
+    if (!key) {
+      key = `@${++nextPngId}`;
+      pngIds.set(png, key);
+      pngPool.set(key, png);
+    }
+    return key;
+  }
+
+  function serializeState(): string {
+    if (!ed.data) return "";
+    const d = ed.draft();
+    const texts = d.texts?.map((tx) => ({ ...tx, png: internPng(tx.png) }));
+    return JSON.stringify({ ...d, texts, markers: $state.snapshot(ed.markers) });
+  }
+
+  /** Reads every editable field reactively (O(fields), zero serialization) to notice edits. */
+  function touchEditable() {
+    void ed.trimStart;
+    void ed.trimEnd;
+    void ed.vertical;
+    void ed.crop.x;
+    void ed.crop.y;
+    void ed.crop.scale;
+    void ed.masterVolume;
+    for (const t of ed.edits) {
+      void t.enabled;
+      void t.volume;
+      void t.start;
+      void t.end;
+      void t.removed;
+      for (const s of t.silent ?? []) {
+        void s[0];
+        void s[1];
+      }
+    }
+    for (const s of ed.splits) void s;
+    for (const c of ed.cuts) {
+      void c[0];
+      void c[1];
+    }
+    for (const sp of ed.speeds) {
+      void sp.start;
+      void sp.end;
+      void sp.factor;
+    }
+    for (const tx of ed.texts) {
+      void tx.text;
+      void tx.x;
+      void tx.y;
+      void tx.size;
+      void tx.height;
+      void tx.start;
+      void tx.end;
+      void tx.png;
+    }
+    for (const m of ed.markers) {
+      void m.at;
+      void m.name;
+      void m.icon;
+    }
+  }
 
   $effect(() => {
-    const now = snapshot;
-    if (!now || now === history.committed) return;
-    if (!history.committed) history.reset(now);
-    else {
-      clearTimeout(settle);
-      settle = window.setTimeout(commit, 400);
+    if (!ed.data) return;
+    touchEditable();
+    if (restoring) return;
+    if (!history.committed) {
+      history.reset(untrack(serializeState));
+      dirtyUndo = false;
+      return;
     }
+    dirtyUndo = true;
+    clearTimeout(settle);
+    settle = window.setTimeout(commit, 400);
   });
 
   function commit() {
     clearTimeout(settle);
-    history.commit(snapshot);
+    if (!dirtyUndo && history.committed) return;
+    history.commit(serializeState());
+    dirtyUndo = false;
   }
 
   function restore(json: string | null) {
     if (json === null) return;
     const d = JSON.parse(json) as Draft & { markers?: Marker[] };
-    if (d.markers) ed.markers = d.markers;
-    ed.apply(d);
-    if (ed.current < ed.trimStart || ed.current > ed.trimEnd) ed.seek(ed.trimStart);
+    if (d.texts) {
+      for (const tx of d.texts) {
+        if (tx.png.startsWith("@")) tx.png = pngPool.get(tx.png) ?? "";
+      }
+    }
+    restoring = true;
+    try {
+      if (d.markers) ed.markers = d.markers;
+      ed.apply(d);
+      if (ed.current < ed.trimStart || ed.current > ed.trimEnd) ed.seek(ed.trimStart);
+    } finally {
+      dirtyUndo = false;
+      queueMicrotask(() => (restoring = false));
+    }
   }
 
   function undo() {
@@ -350,7 +447,7 @@
       {#snippet toolbar()}
         <Toolbar
           {ed}
-          canUndo={history.canUndo || snapshot !== history.committed}
+          canUndo={history.canUndo || dirtyUndo}
           canRedo={history.canRedo}
           onundo={undo}
           onredo={redo}

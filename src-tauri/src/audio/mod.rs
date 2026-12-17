@@ -41,7 +41,11 @@ pub use imp::{init_thread, input_devices};
 
 pub const RATE: usize = 48_000;
 pub const CHANNELS: usize = 2;
-/// Slots for apps besides the game and the microphone.
+/// Slots for apps besides the game and the microphone. macOS cannot capture per-app audio,
+/// so keeping extra silent pipes and AAC encoders running there would only waste CPU.
+#[cfg(target_os = "macos")]
+pub const APP_SLOTS: usize = 0;
+#[cfg(not(target_os = "macos"))]
 pub const APP_SLOTS: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,10 +64,16 @@ pub fn now_ms() -> u64 {
 #[derive(Default)]
 pub struct Ring {
     samples: Mutex<VecDeque<f32>>,
+    /// Fast path for silent/unassigned slots: avoids taking the mutex 50 times a second
+    /// when no capture thread has pushed samples.
+    non_empty: AtomicBool,
 }
 
 impl Ring {
     fn push(&self, data: &[f32]) {
+        if data.is_empty() {
+            return;
+        }
         let mut q = self.samples.lock();
         q.extend(data.iter().copied());
         // Never hold more than a second: anything older is audio that missed its time.
@@ -72,16 +82,25 @@ impl Ring {
             let excess = q.len() - max;
             q.drain(..excess);
         }
+        self.non_empty.store(true, Ordering::Release);
     }
 
     /// Takes `n` samples as FFmpeg reads them (f32, little-endian), padding with silence
-    /// when the source had nothing. Written straight into `out`: this runs for every slot
-    /// fifty times a second, mostly for slots that are silent.
-    fn take_bytes(&self, n: usize, out: &mut Vec<u8>) {
+    /// when the source had nothing. Returns `false` if the slot was completely silent (in
+    /// which case `out` is left untouched and the caller can write a shared zero slice).
+    fn take_bytes(&self, n: usize, out: &mut Vec<u8>) -> bool {
+        if !self.non_empty.load(Ordering::Acquire) {
+            return false;
+        }
         out.clear();
-        out.reserve(n * 4);
+        let total_bytes = n * 4;
+        out.reserve(total_bytes);
         {
             let mut q = self.samples.lock();
+            if q.is_empty() {
+                self.non_empty.store(false, Ordering::Relaxed);
+                return false;
+            }
             // A source that runs ahead of the clock is pulled back to a short lag.
             let ahead = RATE * CHANNELS / 4;
             if q.len() > n + ahead {
@@ -91,17 +110,43 @@ impl Ring {
             let k = n.min(q.len());
             let (front, back) = q.as_slices();
             let from_front = k.min(front.len());
-            for s in front[..from_front].iter().chain(&back[..k - from_front]) {
-                out.extend_from_slice(&s.to_le_bytes());
-            }
+            copy_f32_le(&front[..from_front], out);
+            copy_f32_le(&back[..k - from_front], out);
             q.drain(..k);
+            if q.is_empty() {
+                self.non_empty.store(false, Ordering::Relaxed);
+            }
         }
         // Silence is all zero bytes in f32.
-        out.resize(n * 4, 0);
+        out.resize(total_bytes, 0);
+        true
     }
 
     fn clear(&self) {
         self.samples.lock().clear();
+        self.non_empty.store(false, Ordering::Relaxed);
+    }
+}
+
+#[inline]
+fn copy_f32_le(samples: &[f32], out: &mut Vec<u8>) {
+    #[cfg(target_endian = "little")]
+    {
+        if samples.is_empty() {
+            return;
+        }
+        // SAFETY: f32 has no padding and on little-endian targets its in-memory bytes match
+        // f32::to_le_bytes() identically.
+        let bytes = unsafe {
+            std::slice::from_raw_parts(samples.as_ptr().cast::<u8>(), std::mem::size_of_val(samples))
+        };
+        out.extend_from_slice(bytes);
+    }
+    #[cfg(not(target_endian = "little"))]
+    {
+        for s in samples {
+            out.extend_from_slice(&s.to_le_bytes());
+        }
     }
 }
 
@@ -241,39 +286,55 @@ fn spawn_capture(source: Source, ring: Arc<Ring>, stop: Arc<AtomicBool>) -> Join
         .expect("thread")
 }
 
-/// Feeds one pipe at real-time pace: whatever the source captured, silence otherwise.
-fn spawn_writer(pipe: PipeServer, ring: Arc<Ring>, stop: Arc<AtomicBool>) -> JoinHandle<()> {
+/// Feeds all audio pipes from a single real-time pacer thread: 50 wake-ups a second
+/// instead of one thread per slot, sharing a zeroed silence buffer for quiet slots.
+fn spawn_pacer(pipes: Vec<(PipeServer, Arc<Ring>)>, stop: Arc<AtomicBool>) -> JoinHandle<()> {
     std::thread::Builder::new()
-        .name("audio-pipe".into())
+        .name("audio-pipes".into())
         .spawn(move || {
-            if let Err(e) = pipe.connect() {
-                if !stop.load(Ordering::Relaxed) {
-                    log::warn!("could not connect audio pipe {}: {e:#}", pipe.path);
+            // FFmpeg opens its inputs in argument order, so connecting in the same order
+            // never deadlocks and avoids spawning a thread per pipe.
+            for (pipe, _) in &pipes {
+                if let Err(e) = pipe.connect() {
+                    if !stop.load(Ordering::Relaxed) {
+                        log::warn!("could not connect audio pipe {}: {e:#}", pipe.path);
+                    }
+                    return;
                 }
-                return;
+                if stop.load(Ordering::Relaxed) {
+                    return;
+                }
             }
-            if stop.load(Ordering::Relaxed) {
-                return;
+            for (_, ring) in &pipes {
+                ring.clear();
             }
-            ring.clear();
             let start = Instant::now();
             let mut sent: u64 = 0;
-            let mut bytes: Vec<u8> = Vec::new();
+            let mut bytes: Vec<u8> = Vec::with_capacity(RATE * CHANNELS * 4 / 25);
+            let mut silence: Vec<u8> = vec![0u8; RATE * CHANNELS * 4 / 25];
             while !stop.load(Ordering::Relaxed) {
-                // Every slot has its own writer; 20 ms batches keep their wake-ups low
-                // while staying far inside what FFmpeg buffers.
                 std::thread::sleep(Duration::from_millis(20));
                 let due = (start.elapsed().as_secs_f64() * RATE as f64) as u64;
                 if due <= sent {
                     continue;
                 }
-                let frames = (due - sent) as usize;
-                ring.take_bytes(frames * CHANNELS, &mut bytes);
-                if let Err(e) = pipe.write_all(&bytes) {
-                    if !stop.load(Ordering::Relaxed) {
-                        log::warn!("audio pipe {} stopped: {e:#}", pipe.path);
+                let samples = (due - sent) as usize * CHANNELS;
+                let byte_len = samples * 4;
+                if silence.len() < byte_len {
+                    silence.resize(byte_len, 0);
+                }
+                for (pipe, ring) in &pipes {
+                    let payload = if ring.take_bytes(samples, &mut bytes) {
+                        bytes.as_slice()
+                    } else {
+                        &silence[..byte_len]
+                    };
+                    if let Err(e) = pipe.write_all(payload) {
+                        if !stop.load(Ordering::Relaxed) {
+                            log::warn!("audio pipe {} stopped: {e:#}", pipe.path);
+                        }
+                        return;
                     }
-                    break;
                 }
                 sent = due;
             }
@@ -359,7 +420,8 @@ pub struct Router {
     slots: Vec<Slot>,
     mic: Option<usize>,
     mic_device: Option<String>,
-    writers: Vec<(String, JoinHandle<()>)>,
+    pipe_paths: Vec<String>,
+    writers: Vec<JoinHandle<()>>,
     writer_stop: Arc<AtomicBool>,
     game_key: Option<String>,
     /// Apps already reported as waiting for a slot. A long game can otherwise
@@ -380,19 +442,33 @@ impl Router {
     ) -> anyhow::Result<(Self, Vec<String>)> {
         let total = 1 + APP_SLOTS + usize::from(record_mic);
         let writer_stop = Arc::new(AtomicBool::new(false));
-        let mut slots = Vec::new();
-        let mut writers = Vec::new();
-        let mut paths = Vec::new();
+        let mut slots = Vec::with_capacity(total);
+        let mut pipes = Vec::with_capacity(total);
+        let mut paths = Vec::with_capacity(total);
         for i in 0..total {
             let ring = Arc::new(Ring::default());
             let pipe = PipeServer::create(&format!("replix-{}-{run}-{i}", std::process::id()))?;
             paths.push(pipe.path.clone());
-            let path = pipe.path.clone();
-            writers.push((path, spawn_writer(pipe, ring.clone(), writer_stop.clone())));
+            pipes.push((pipe, ring.clone()));
             slots.push(Slot { ring, current: None, history: Vec::new() });
         }
+        let pacer = spawn_pacer(pipes, writer_stop.clone());
         let mic = record_mic.then_some(total - 1);
-        Ok((Self { slots, mic, mic_device, writers, writer_stop, game_key: None, waiting: HashSet::new(), keep_for, hold: false }, paths))
+        Ok((
+            Self {
+                slots,
+                mic,
+                mic_device,
+                pipe_paths: paths.clone(),
+                writers: vec![pacer],
+                writer_stop,
+                game_key: None,
+                waiting: HashSet::new(),
+                keep_for,
+                hold: false,
+            },
+            paths,
+        ))
     }
 
     fn assign(&mut self, slot: usize, key: String, name: String, exe: Option<String>, kind: TrackKind, source: Source) {
@@ -454,7 +530,7 @@ impl Router {
             if taken || !active {
                 continue;
             }
-            let free = (1..=APP_SLOTS).find(|&i| self.slots[i].current.is_none());
+            let free = (1..1 + APP_SLOTS).find(|&i| self.slots[i].current.is_none());
             let Some(slot) = free else {
                 if waiting.insert(key.clone()) && !self.waiting.contains(key) {
                     log::info!("no free audio slot for {key}");
@@ -467,10 +543,9 @@ impl Router {
             self.assign(slot, key.clone(), name, path, TrackKind::App, Source::Process(root));
         }
         self.waiting = waiting;
-        for i in 1..=APP_SLOTS {
-            let keep_for = self.keep_for;
-            let hold = self.hold;
-            let slot = &mut self.slots[i];
+        let keep_for = self.keep_for;
+        let hold = self.hold;
+        for slot in self.slots.iter_mut().skip(1).take(APP_SLOTS) {
             let Some(a) = slot.current.as_mut() else { continue };
             if excluded.contains(&a.key) {
                 slot.release();
@@ -512,7 +587,7 @@ impl Router {
     /// A lost pipe cannot be reconnected after FFmpeg has ended its input. Restart the
     /// whole capture instead of silently continuing with picture-only segments.
     pub fn alive(&self) -> bool {
-        self.writers.iter().all(|(_, handle)| !handle.is_finished())
+        self.writers.iter().all(|handle| !handle.is_finished())
     }
 
     /// Stop feeding before FFmpeg is asked to quit, so an expected pipe close is not an error.
@@ -525,10 +600,10 @@ impl Router {
         for slot in &mut self.slots {
             slot.release();
         }
-        for (path, _) in &self.writers {
+        for path in &self.pipe_paths {
             PipeServer::unblock(path);
         }
-        for (_, handle) in self.writers.drain(..) {
+        for handle in self.writers.drain(..) {
             let _ = handle.join();
         }
     }
@@ -585,15 +660,14 @@ mod tests {
         let mut bytes = Vec::new();
         let samples: Vec<f32> = (1..=300).map(|i| i as f32 / 512.0).collect();
         ring.push(&samples);
-        ring.take_bytes(1000, &mut bytes);
+        assert!(ring.take_bytes(1000, &mut bytes));
         let got = floats(&bytes);
         assert_eq!(got.len(), 1000);
         assert_eq!(got[..300], samples[..]);
         assert!(got[300..].iter().all(|s| *s == 0.0));
         assert!(ring.samples.lock().is_empty());
-        // An empty ring gives silence of the asked length.
-        ring.take_bytes(64, &mut bytes);
-        assert_eq!(bytes, vec![0u8; 256]);
+        // An empty ring reports silence without locking or touching the output buffer.
+        assert!(!ring.take_bytes(64, &mut bytes));
     }
 
     /// Taken in other amounts than pushed, so the queue wraps around inside and both of its
@@ -624,19 +698,14 @@ mod tests {
             slots: Vec::new(),
             mic: None,
             mic_device: None,
+            pipe_paths: Vec::new(),
             writers: vec![
-                (
-                    String::new(),
-                    std::thread::spawn(move || {
-                        let _ = waiting.recv();
-                    }),
-                ),
-                (
-                    String::new(),
-                    std::thread::spawn(move || {
-                        let _ = other.recv();
-                    }),
-                ),
+                std::thread::spawn(move || {
+                    let _ = waiting.recv();
+                }),
+                std::thread::spawn(move || {
+                    let _ = other.recv();
+                }),
             ],
             writer_stop: Arc::new(AtomicBool::new(false)),
             game_key: None,
@@ -647,14 +716,14 @@ mod tests {
         assert!(router.alive());
         finish.send(()).unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
-        while !router.writers[0].1.is_finished() && Instant::now() < deadline {
+        while !router.writers[0].is_finished() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(1));
         }
         let alive = router.alive();
-        let other_alive = !router.writers[1].1.is_finished();
+        let other_alive = !router.writers[1].is_finished();
         keep_running.send(()).unwrap();
         // These test threads have no pipes to unblock during Router::drop.
-        for (_, handle) in router.writers.drain(..) {
+        for handle in router.writers.drain(..) {
             handle.join().unwrap();
         }
         assert!(!alive, "one failed audio input must restart the capture");

@@ -569,7 +569,7 @@ fn remux(
     let length = trim.map_or(seconds, |t| t.1);
     let mut input = stream_input(&source.input(), tracks, trim);
     input.extend(format.mp4_tag().iter().map(|a| a.to_string()));
-    match write_mp4(dir, &input, out, moov_room(length, fps, tracks.len())) {
+    match write_mp4(dir, &input, out, ffmpeg::moov_room(length, fps, tracks.len())) {
         Ok(()) => return Ok(tracks.iter().map(|t| t.0).collect()),
         Err(e) if e.to_string().contains("sample rate not set") => {
             log::warn!(
@@ -615,7 +615,7 @@ fn remux(
     .into();
     input.extend(stream_input(&source.input(), &kept, trim));
     input.extend(format.mp4_tag().iter().map(|a| a.to_string()));
-    write_mp4(dir, &input, out, moov_room(length, fps, kept.len()))?;
+    write_mp4(dir, &input, out, ffmpeg::moov_room(length, fps, kept.len()))?;
     Ok(kept.iter().map(|t| t.0).collect())
 }
 
@@ -738,13 +738,6 @@ fn stream_input(input: &str, tracks: &[(usize, &str)], trim: Option<(f64, f64)>)
     args
 }
 
-/// Bytes an MP4 index needs for this much video, with plenty of margin: a few bytes for
-/// each video frame and audio packet. Unused room stays behind as padding.
-fn moov_room(seconds: f64, fps: u32, tracks: usize) -> u64 {
-    let per_second = fps as u64 * 32 + tracks as u64 * 47 * 16;
-    64 * 1024 + (seconds.max(0.0) as u64 + 4) * per_second
-}
-
 /// The toast for a clip that cannot be saved because nothing is in the buffer yet.
 pub(super) fn nothing_yet() -> (String, String) {
     (tr("Nothing to save yet"), tr("The buffer is still filling up."))
@@ -758,6 +751,7 @@ pub(super) fn into_session(seconds: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ffmpeg::moov_room;
     use std::process::Command;
 
     /// `stream_input` for the segments in `list`.

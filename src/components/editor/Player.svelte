@@ -92,7 +92,13 @@
         onclick={() => ed.toggle()}
       ></video>
       {#each data.tracks as track, i (i)}
-        <audio bind:this={ed.audios[i]} src={store.visible ? fileUrl(track.audio) : undefined} preload="auto"></audio>
+        {#if !ed.edits[i]?.removed}
+          <audio
+            bind:this={ed.audios[i]}
+            src={store.visible ? fileUrl(track.audio) : undefined}
+            preload={ed.edits[i]?.enabled ? "auto" : "metadata"}
+          ></audio>
+        {/if}
       {/each}
       {#if ed.vertical && preview}
         <CropFrame {ed} {preview} />

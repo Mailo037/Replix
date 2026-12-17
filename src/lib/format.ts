@@ -43,18 +43,50 @@ export function time(ms: number): string {
   return timeFormat().format(ms);
 }
 
-/** "Today", "Yesterday", or a date. */
+let dayCacheKey = "";
+let todayStart = 0;
+let todayYear = 0;
+let todayCheckedAt = 0;
+const dayCache = new Map<number, string>();
+
+/** "Today", "Yesterday", or a date. Cached per local calendar day so grouping thousands of clips stays fast. */
 export function day(ms: number): string {
-  const d = new Date(ms);
-  const today = new Date();
-  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const diff = Math.round((start(today) - start(d)) / 86_400_000);
-  if (diff === 0) return t("Today");
-  if (diff === 1) return t("Yesterday");
-  if (d.getFullYear() === today.getFullYear()) {
-    return (diff < 7 ? recentDayFormat() : dayFormat()).format(d);
+  const now = Date.now();
+  // Refresh midnight anchor when the local day rolls over or language changes (tests may
+  // stub timers, so also refresh if wall-clock jumps backward or > 30s elapsed).
+  const loc = locale();
+  if (now < todayCheckedAt || now - todayCheckedAt > 30_000 || !todayStart) {
+    const today = new Date(now);
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+    const key = `${loc}:${start}`;
+    if (key !== dayCacheKey) {
+      dayCacheKey = key;
+      todayStart = start;
+      todayYear = today.getFullYear();
+      dayCache.clear();
+    }
+    todayCheckedAt = now;
+  } else if (!dayCacheKey.startsWith(`${loc}:`)) {
+    dayCacheKey = `${loc}:${todayStart}`;
+    dayCache.clear();
   }
-  return (diff < 7 ? recentOldDayFormat() : oldDayFormat()).format(d);
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = d.getMonth();
+  const dt = d.getDate();
+  const bucket = y * 10000 + m * 100 + dt;
+  const cached = dayCache.get(bucket);
+  if (cached !== undefined) return cached;
+  const dStart = new Date(y, m, dt).getTime();
+  const diff = Math.round((todayStart - dStart) / 86_400_000);
+  let label: string;
+  if (diff === 0) label = t("Today");
+  else if (diff === 1) label = t("Yesterday");
+  else if (y === todayYear) label = (diff < 7 ? recentDayFormat() : dayFormat()).format(d);
+  else label = (diff < 7 ? recentOldDayFormat() : oldDayFormat()).format(d);
+  if (dayCache.size > 512) dayCache.clear();
+  dayCache.set(bucket, label);
+  return label;
 }
 
 export function size(bytes: number): string {

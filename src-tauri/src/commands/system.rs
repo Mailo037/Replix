@@ -140,22 +140,31 @@ pub fn toggle_session(state: State<AppState>) {
     state.recorder.send(Command::ToggleSession);
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct AppIcon {
     width: u32,
     height: u32,
     rgba: Vec<u8>,
 }
 
-/// A program's icon, for the editor's track heads.
+/// A program's icon, for the editor's track heads; cached per executable path.
 #[tauri::command]
 pub async fn app_icon(path: String) -> Option<AppIcon> {
-    tauri::async_runtime::spawn_blocking(move || {
+    static CACHE: std::sync::OnceLock<parking_lot::Mutex<std::collections::HashMap<String, Option<AppIcon>>>> =
+        std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(cached) = cache.lock().get(&path) {
+        return cached.clone();
+    }
+    let key = path.clone();
+    let icon = tauri::async_runtime::spawn_blocking(move || {
         platform::icon_rgba(&path, 48).map(|(width, height, rgba)| AppIcon { width, height, rgba })
     })
     .await
     .ok()
-    .flatten()
+    .flatten();
+    cache.lock().insert(key, icon.clone());
+    icon
 }
 
 #[tauri::command]

@@ -164,6 +164,7 @@ pub(crate) fn update_meta(app: &AppHandle, id: &str, change: impl FnOnce(&mut li
     let before = fields(&meta);
     change(&mut meta);
     library::write_meta(&path, &meta).map_err(err)?;
+    library::strip_library_draft(&mut meta);
     let patch = fields(&meta).into_iter().filter(|(k, v)| before.get(k) != Some(v)).collect();
     Ok((id.to_string(), patch))
 }
