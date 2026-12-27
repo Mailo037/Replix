@@ -180,6 +180,8 @@ export interface Settings {
   accent: string;
   /** Background colours; see lib/themes. */
   theme: string;
+  /** The look the colours were saved under; only passed back, Replix's Rust side reads it. */
+  look: number;
   launchAtStartup: boolean;
   closeToTray: boolean;
   showToast: boolean;

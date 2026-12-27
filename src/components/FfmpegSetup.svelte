@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { api, type FfmpegSetup } from "../lib/api";
   import { t } from "../lib/i18n.svelte";
+  import { rise } from "../lib/motion";
 
   // FFmpeg is not in the installer: on first start Replix downloads it, and records once it is there.
   let setup = $state<FfmpegSetup>({ state: "ready" });
@@ -21,7 +22,7 @@
 </script>
 
 {#if setup.state !== "ready"}
-  <div class="setup" role="status" aria-live="polite">
+  <div class="setup" role="status" aria-live="polite" transition:rise>
     <span class="text">
       {#if setup.state === "failed"}
         <strong>{t("FFmpeg is missing")}</strong>
@@ -40,7 +41,7 @@
       {/if}
     </span>
     {#if setup.state === "failed"}
-      <button type="button" class="btn small primary" onclick={() => api.retryFfmpeg()}>{t("Try again")}</button>
+      <button type="button" class="btn primary" onclick={() => api.retryFfmpeg()}>{t("Try again")}</button>
     {:else}
       <span class="bar" aria-hidden="true"><span class="fill" style:width="{Math.round(share * 100)}%"></span></span>
     {/if}
@@ -50,37 +51,35 @@
 <style>
   .setup {
     position: absolute;
-    left: 50%;
-    bottom: 20px;
+    left: 0;
+    right: 0;
+    bottom: 16px;
     z-index: 55;
-    transform: translateX(-50%);
+    width: min(500px, calc(100% - 32px));
+    margin-inline: auto;
     display: flex;
     align-items: center;
     gap: 16px;
-    width: min(520px, calc(100% - 48px));
-    padding: 12px 14px 12px 18px;
-    border-radius: 22px;
+    padding: 8px 14px;
+    border-radius: var(--radius);
     background: var(--raised);
-    animation: up 240ms var(--travel);
-  }
-  @keyframes up {
-    from {
-      opacity: 0;
-      transform: translate(-50%, 8px);
-    }
+    box-shadow: var(--float);
   }
   .text {
     flex: 1;
     display: flex;
     flex-direction: column;
     min-width: 0;
-    font-size: 13px;
+  }
+  .text strong {
+    font-weight: 600;
   }
   .text span {
+    font-size: 12px;
     color: var(--muted);
   }
   .text .error {
-    color: var(--red);
+    color: var(--danger);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -88,9 +87,9 @@
   .bar {
     flex: none;
     width: 96px;
-    height: 6px;
-    border-radius: 999px;
-    background: var(--surface);
+    height: 4px;
+    border-radius: var(--radius-sm);
+    background: var(--hover);
     overflow: hidden;
   }
   .fill {

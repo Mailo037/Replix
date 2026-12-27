@@ -53,7 +53,7 @@
   }
 </script>
 
-<div class="tags-panel" role="dialog" aria-label={t("Tags")} popover="auto" bind:this={panel}>
+<div class="tags-panel menu" role="dialog" aria-label={t("Tags")} popover="auto" bind:this={panel}>
   {#if tags.length}
     <ul class="chips">
       {#each tags as tag (tag)}
@@ -98,26 +98,27 @@
   .tags-panel {
     position: fixed;
     inset: auto;
-    margin: 0;
-    width: 260px;
-    padding: 8px;
-    border: 0;
-    border-radius: 20px;
-    background: var(--raised);
-    color: var(--ink);
-    box-shadow:
-      0 0 0 1px rgb(255 255 255 / 0.04),
-      0 14px 36px rgb(0 0 0 / 0.5);
+    width: 230px;
+    flex-direction: column;
+    gap: 4px;
+    opacity: 0;
+    transition:
+      opacity 140ms ease,
+      display 140ms allow-discrete,
+      overlay 140ms allow-discrete;
   }
   .tags-panel:popover-open {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
+    opacity: 1;
+  }
+  @starting-style {
+    .tags-panel:popover-open {
+      opacity: 0;
+    }
   }
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -125,71 +126,37 @@
   .chip {
     display: flex;
     align-items: center;
-    gap: 2px;
     height: 26px;
-    padding: 0 2px 0 10px;
-    border-radius: 999px;
-    background: var(--surface);
-    font-size: 12.5px;
-    font-weight: 600;
+    padding-left: 8px;
+    font-weight: 500;
   }
   .chip button {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     display: grid;
     place-items: center;
     border: 0;
-    border-radius: 50%;
+    border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--muted);
-  }
-  .chip button:hover {
-    background: var(--hover);
-    color: var(--ink);
-  }
-  .field {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 34px;
-    padding: 0 12px;
-    border-radius: 14px;
-    background: var(--black);
-    color: var(--muted);
-  }
-  .field:focus-within {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-  .field input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    background: transparent;
-    color: var(--ink);
-    font: inherit;
-    font-weight: 600;
-    outline: none;
+    color: var(--ghost);
   }
   .suggest {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
   }
   .suggest button {
     height: 26px;
-    padding: 0 10px;
+    padding: 0 8px;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--muted);
-    font-size: 12.5px;
-    font-weight: 600;
-    box-shadow: inset 0 0 0 1px var(--line);
+    font-weight: 500;
   }
+  .chip button:hover,
   .suggest button:hover {
-    background: var(--hover);
+    background: var(--menu-point);
     color: var(--ink);
   }
 </style>

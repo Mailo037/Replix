@@ -4,6 +4,7 @@
   import { markerIcon, markerIcons } from "../lib/editor/labels";
   import { duration, time } from "../lib/format";
   import { t } from "../lib/i18n.svelte";
+  import { fade } from "../lib/motion";
   import { store } from "../lib/store.svelte";
   import { tip } from "../lib/tooltip";
   import Icon from "./Icon.svelte";
@@ -156,21 +157,20 @@
 <svelte:window onkeydown={onKey} />
 
 <section class="live">
-  <header class="top">
-    <button type="button" class="icon-btn back" aria-label={t("Back to clips")} use:tip={t("Back to clips · Esc")} onclick={back}>
-      <Icon name="back" size={16} />
+  <header class="topline" data-tauri-drag-region>
+    <button type="button" class="icon-btn" aria-label={t("Back to clips")} use:tip={t("Back to clips · Esc")} onclick={back}>
+      <Icon name="back" />
     </button>
-    <div class="heading">
-      <h1 class="title">{title}</h1>
-      {#if opened}<span class="meta">{t("Started {time}", { time: time(opened) })}</span>{/if}
-    </div>
+    <h1 data-tauri-drag-region>{title}</h1>
+    {#if opened}<span class="meta" data-tauri-drag-region>{t("Started {time}", { time: time(opened) })}</span>{/if}
+    <span class="grow" data-tauri-drag-region></span>
     {#if running}
       <span class="rec" role="timer" aria-label={t("Recording for {time}", { time: duration(elapsed) })}>
         <span class="dot" class:dim={store.focused && Math.floor(elapsed) % 2 === 1} aria-hidden="true"></span>
         <span class="mono">{duration(elapsed)}</span>
       </span>
-      <button type="button" class="btn small ghost stop" disabled={stopping} onclick={stop}>
-        <span class="square" aria-hidden="true"></span>{t("Stop")}
+      <button type="button" class="btn stop" disabled={stopping} onclick={stop}>
+        <Icon name="stop" size={14} />{t("Stop")}
       </button>
     {/if}
   </header>
@@ -185,14 +185,14 @@
         {/if}
       </div>
 
-      <aside class="panel">
+      <aside>
         <button type="button" class="btn primary mark-now" onclick={() => mark(0)} use:tip={t("Mark this moment · M")}>
-          <Icon name="flag" size={18} />{t("Mark this moment")}
+          <Icon name="flag" size={16} />{t("Mark this moment")}
         </button>
         <div class="ago" role="group" aria-label={t("Missed it? Mark a moment before now")}>
           <span class="meta">{t("Missed it?")}</span>
           {#each [10, 30, 60] as ago (ago)}
-            <button type="button" class="chip" disabled={elapsed < 1} onclick={() => mark(ago)}>
+            <button type="button" class="btn ghost" disabled={elapsed < 1} onclick={() => mark(ago)}>
               {ago < 60 ? t("{n} s ago", { n: ago }) : t("{n} min ago", { n: ago / 60 })}
             </button>
           {/each}
@@ -201,11 +201,11 @@
         {#if newestFirst.length}
           <ol class="list" aria-label={t("Marked moments")}>
             {#each newestFirst as m (m.at)}
-              <li class:chosen={chosen === m.at}>
+              <li class:chosen={chosen === m.at} in:fade>
                 <div class="item">
                   <button
                     type="button"
-                    class="icon"
+                    class="icon-btn icon"
                     aria-label={t("Icon")}
                     aria-expanded={chosen === m.at}
                     use:tip={t("Choose an icon")}
@@ -215,7 +215,7 @@
                   </button>
                   <span class="at mono">{duration(m.at)}</span>
                   <input
-                    class="name"
+                    class="name field"
                     aria-label={t("Marker name")}
                     placeholder={t("Name this moment")}
                     maxlength="80"
@@ -225,12 +225,12 @@
                     oninput={(e) => rename(m, e.currentTarget.value)}
                     onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                   />
-                  <button type="button" class="remove" aria-label={t("Remove marker")} use:tip={t("Remove marker")} onclick={() => remove(m)}>
+                  <button type="button" class="icon-btn" aria-label={t("Remove marker")} use:tip={t("Remove marker")} onclick={() => remove(m)}>
                     <Icon name="trash" size={16} />
                   </button>
                 </div>
                 {#if chosen === m.at}
-                  <div class="icons" role="radiogroup" aria-label={t("Icon")}>
+                  <div class="icons" in:fade role="radiogroup" aria-label={t("Icon")}>
                     {#each markerIcons() as icon (icon.name)}
                       <button
                         type="button"
@@ -265,22 +265,22 @@
       <span class="end mono">{duration(elapsed)}</span>
     </div>
   {:else}
-    <div class="done">
+    <div class="done" in:fade>
       {#if opened === null}
         <h2>{t("No session is recording")}</h2>
         <p class="meta">{t("Start one with the session key; it shows up here while it runs.")}</p>
-        <button type="button" class="btn small ghost" onclick={back}>{t("Back to clips")}</button>
+        <button type="button" class="btn ghost" onclick={back}>{t("Back to clips")}</button>
       {:else if failed}
         <h2>{t("The session could not be saved")}</h2>
-        <button type="button" class="btn small ghost" onclick={back}>{t("Back to clips")}</button>
+        <button type="button" class="btn ghost" onclick={back}>{t("Back to clips")}</button>
       {:else if ready && savedId}
         <h2>{t("Session saved")}</h2>
         <p class="meta">
           {kept ? t("Your markers are on its timeline.") : t("Find it in your library under Sessions.")}
         </p>
         <div class="done-actions">
-          <button type="button" class="btn small ghost" onclick={back}>{t("Back to clips")}</button>
-          <button type="button" class="btn small primary" onclick={() => store.go({ name: "editor", id: savedId! })}>{t("Open in the editor")}</button>
+          <button type="button" class="btn ghost" onclick={back}>{t("Back to clips")}</button>
+          <button type="button" class="btn primary" onclick={() => store.go({ name: "editor", id: savedId! })}>{t("Open in the editor")}</button>
         </div>
       {:else}
         <h2>{t("Saving session…")}</h2>
@@ -298,93 +298,46 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-  }
-  .top {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 40px;
-  }
-  .back {
-    background: transparent;
-    color: var(--muted);
-  }
-  .back:hover {
-    background: var(--surface);
-    color: var(--ink);
-  }
-  .heading {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-  }
-  .title {
-    margin: 0;
-    font-size: 22px;
-    font-weight: 800;
-    letter-spacing: -0.025em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .rec {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 4px 12px;
-    border-radius: 999px;
-    background: var(--overlay);
-    font-size: 13px;
+    gap: 7px;
+    padding: 0 6px;
+    font-weight: 600;
   }
   .dot {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
-    background: var(--red);
+    background: var(--live);
     transition: opacity 300ms ease;
   }
   .dot.dim {
     opacity: 0.35;
   }
-  .stop {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
   .stop:hover:not(:disabled) {
-    background: var(--red);
-    color: var(--on-sticker);
-  }
-  .square {
-    width: 9px;
-    height: 9px;
-    border-radius: 2px;
-    background: currentColor;
+    background: var(--live);
+    color: #121214;
   }
 
   .stage {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 320px;
-    gap: 12px;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 20px;
+    padding: 0 var(--edge);
   }
   .picture {
     min-height: 0;
-    border-radius: 20px;
-    overflow: hidden;
-    background: var(--black);
     display: grid;
     place-items: center;
-    outline: 2px solid var(--red);
-    outline-offset: 3px;
   }
   .picture img {
     width: 100%;
-    height: 100%;
+    max-height: 100%;
+    border-radius: var(--radius);
     object-fit: contain;
   }
   .empty-picture {
@@ -392,96 +345,57 @@
     padding: 0 16px;
     text-align: center;
   }
-  .panel {
+  aside {
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 12px;
-    border-radius: 24px;
-    background: var(--overlay);
+    gap: 8px;
   }
   .mark-now {
-    height: 44px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    font-size: 14px;
+    height: 36px;
   }
   .ago {
     display: flex;
     align-items: center;
-    gap: 6px;
     flex-wrap: wrap;
   }
   .ago .meta {
     margin-right: 2px;
-    font-size: 12.5px;
   }
-  .chip {
-    height: 28px;
-    padding: 0 11px;
-    border: 0;
-    border-radius: 999px;
-    background: var(--surface);
-    color: var(--ink);
-    font-size: 12.5px;
-    font-weight: 600;
+  .ago .btn {
+    padding: 0 8px;
   }
-  .chip:hover:not(:disabled) {
-    background: var(--hover);
-  }
-  .chip:disabled {
+  .ago .btn:disabled {
     opacity: 0.4;
-    cursor: default;
   }
   .list {
     flex: 1;
     min-height: 0;
-    margin: 4px 0 0;
+    /* The icons at both ends stand on the edges of the button above. */
+    margin: 0 -7px;
     padding: 0;
     list-style: none;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
   }
   .list li {
-    border-radius: 14px;
+    border-radius: var(--radius);
+    transition: background-color 160ms ease;
   }
   .list li.chosen {
-    background: var(--black);
+    background: var(--chosen);
   }
   .item {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px;
   }
-  .icon,
-  .remove {
-    width: 30px;
-    height: 30px;
-    flex: none;
-    padding: 0;
-    display: grid;
-    place-items: center;
-    border: 0;
-    border-radius: 10px;
-    background: transparent;
-    color: var(--lavender);
-  }
-  .remove {
-    color: var(--ghost);
-  }
-  .icon:hover,
-  .remove:hover {
-    background: var(--hover);
-    color: var(--ink);
+  .icon {
+    color: var(--mark);
   }
   .at {
-    width: 7ch;
+    width: 6ch;
     flex: none;
     font-size: 12px;
     color: var(--muted);
@@ -489,29 +403,18 @@
   .name {
     flex: 1;
     min-width: 0;
-    height: 30px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: 10px;
+    padding: 0 6px;
+  }
+  .name:not(:focus) {
     background: transparent;
-    color: var(--ink);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
   }
-  .name:hover {
-    background: var(--surface);
-  }
-  .name:focus-visible {
-    background: var(--surface);
-    outline: 2px solid var(--lavender);
-    outline-offset: -2px;
+  .name:focus {
+    background: var(--canvas);
   }
   .icons {
     display: grid;
     grid-template-columns: repeat(9, 1fr);
-    gap: 2px;
-    padding: 0 6px 6px;
+    padding: 0 4px 4px;
   }
   .icons button {
     height: 28px;
@@ -519,21 +422,20 @@
     display: grid;
     place-items: center;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--muted);
+    color: var(--ghost);
+    transition: background-color 160ms ease, color 160ms ease;
   }
   .icons button:hover {
-    background: var(--hover);
     color: var(--ink);
   }
   .icons button[aria-checked="true"] {
     background: var(--surface);
-    color: var(--lavender);
+    color: var(--mark);
   }
   .hint {
-    margin: 6px 4px 0;
-    font-size: 12.5px;
+    margin: 4px 0 0;
   }
 
   /* The whole session so far, now at the right end; markers sit where they were set. */
@@ -542,18 +444,16 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 14px;
-    border-radius: 20px;
-    background: var(--overlay);
-    font-size: 11.5px;
+    padding: 12px var(--edge);
+    font-size: 12px;
     color: var(--ghost);
   }
   .lane {
     position: relative;
     flex: 1;
-    height: 26px;
-    border-radius: 10px;
-    background: var(--black);
+    height: 28px;
+    border-radius: var(--radius-sm);
+    background: var(--overlay);
   }
   .flag {
     position: absolute;
@@ -563,51 +463,53 @@
     margin: -10px 0 0 -10px;
     display: grid;
     place-items: center;
-    border-radius: 6px;
-    color: var(--lavender);
+    border-radius: var(--radius-sm);
+    color: var(--mark);
   }
   .flag.chosen {
-    background: var(--surface);
+    background: var(--chosen);
     color: var(--ink);
   }
   .nowline {
     position: absolute;
-    top: 3px;
-    bottom: 3px;
+    top: 0;
+    bottom: 0;
     right: 0;
     width: 2px;
-    border-radius: 1px;
-    background: var(--red);
+    background: var(--live);
   }
 
   .done {
     margin: auto;
-    width: min(380px, 100%);
-    padding: 22px 24px;
-    border-radius: 24px;
-    background: var(--overlay);
+    width: min(320px, 100%);
+    padding-bottom: 48px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 6px;
   }
   .done h2 {
     margin: 0;
     font-size: 15px;
+    font-weight: 600;
   }
   .done p {
     margin: 0;
   }
+  .done > .btn {
+    align-self: flex-start;
+    margin-left: -10px;
+  }
   .done-actions {
     display: flex;
-    justify-content: flex-end;
-    gap: 6px;
-    margin-top: 4px;
+    gap: 4px;
+    margin: 8px 0 0 -10px;
   }
   .bar {
     position: relative;
-    height: 6px;
-    border-radius: 3px;
-    background: var(--black);
+    height: 4px;
+    margin: 6px 0;
+    border-radius: var(--radius-sm);
+    background: var(--hover);
     overflow: hidden;
   }
   .busy {
@@ -615,7 +517,7 @@
     top: 0;
     bottom: 0;
     width: 30%;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     background: var(--accent);
     animation: slide 1.4s ease-in-out infinite;
   }

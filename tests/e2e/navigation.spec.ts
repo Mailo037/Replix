@@ -33,6 +33,9 @@ test("settings navigation moves keyboard focus and returns to the library", asyn
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport();
   await expect(hotkeys).toHaveAttribute("aria-current", "location");
+  // The two bars stand in front of the open page and of no other.
+  await expect(hotkeys.locator(".bars.on")).toHaveCount(1);
+  await expect(nav.locator(".bars.on")).toHaveCount(1);
   await nav.getByRole("button", { name: "Library" }).click();
   await expect(page.getByRole("searchbox")).toBeVisible();
 });
@@ -46,6 +49,13 @@ test("compact navigation keeps filters accessible and remembers the layout", asy
   await expect(nav.getByRole("button", { name: /Hollow Peak/ })).toHaveCount(0);
   await games.click();
   await expect(nav.getByRole("button", { name: /Hollow Peak/ })).toBeVisible();
+  // A shut group that holds the open page carries its bars.
+  await nav.getByRole("button", { name: /Hollow Peak/ }).click();
+  await expect(games.locator(".bars.on")).toHaveCount(0);
+  await games.click();
+  await expect(games.locator(".bars.on")).toHaveCount(1);
+  await games.click();
+  await nav.getByRole("button", { name: /Library/ }).click();
 
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
   await expect(nav).toHaveCSS("width", "60px");

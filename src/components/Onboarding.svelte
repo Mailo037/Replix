@@ -5,8 +5,11 @@
   import { lengthLabel } from "../lib/format";
   import { t } from "../lib/i18n.svelte";
   import { isWindows } from "../lib/platform";
+  import { fade } from "../lib/motion";
   import { store } from "../lib/store.svelte";
+  import Band, { kept } from "./Band.svelte";
   import Icon from "./Icon.svelte";
+  import Mark from "./Mark.svelte";
   import MicMeter from "./MicMeter.svelte";
   import Segmented from "./Segmented.svelte";
   import Select from "./Select.svelte";
@@ -26,6 +29,8 @@
     { value: null, label: isWindows ? t("Windows default") : t("System default"), hint: mics.find((m) => m.default)?.name },
     ...mics.map((m) => ({ value: m.id as string | null, label: m.name })),
   ]);
+  /** "1 of 2": the words the picture viewer puts after a size, without the dot before them. */
+  const stepOf = $derived(t(" · {n} of {total}", { n: step + 1, total: steps.length }).replace(/^\s*·\s*/, ""));
   const clipKeys = $derived(s.hotkeys.clip ? s.hotkeys.clip.split("+") : [t("Not set")]);
 
   onMount(async () => {
@@ -102,26 +107,31 @@
 
 <section class="onboarding" aria-label={t("Set up Replix")}>
   <div class="frame">
-    <div class="top">
-      <div class="progress" role="progressbar" aria-label={t("Setup")} aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={step + 1}>
-        {#each steps as name, i (name)}
-          <span class:done={i <= step}></span>
-        {/each}
-      </div>
-      {#if step < steps.length - 1}
-        <button type="button" class="skip" onclick={finish}>{t("Skip setup")}</button>
-      {/if}
+    <!-- The mark fills up in the two steps: the bars for what Replix keeps, then the play symbol
+         for the key that saves it. Trying the key makes it beat once. -->
+    <div class="progress">
+      <span class="sign" class:beat={tried} role="progressbar" aria-label={t("Setup")} aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={step + 1}>
+        <Mark size={34} lit={[1, 1, step > 0 ? 1 : 0.42]} />
+      </span>
+      <span class="meta" aria-hidden="true">{stepOf}</span>
     </div>
 
     {#key current}
-      <div class="copy scroll">
+      <div class="copy scroll" in:fade>
         <div class="inner">
           {#if current === "setup"}
             <h1>{t("Never miss the moment")}</h1>
             <p>{t("Replix quietly keeps the last few seconds of what you play. When something great happens, you keep it. Nothing to start, nothing to stop.")}</p>
-            <div class="panel card">
-              <div class="row stack">
-                <span class="name">{t("Record")}</span>
+            <div class="set">
+              <div class="set-row">
+                <span class="set-text">
+                  <span>{t("Record")}</span>
+                  {#if !pickingApp}
+                    <span class="meta">
+                      {s.source === "game" ? t("Starts by itself when a game is in front. Nothing else is recorded.") : t("Everything on your main display.")}
+                    </span>
+                  {/if}
+                </span>
                 <Segmented
                   label={t("Record")}
                   value={choosingApp ? "app" : s.source}
@@ -132,27 +142,28 @@
                   ]}
                   onchange={chooseSource}
                 />
-                {#if pickingApp}
-                  <Select
-                    bind:this={appSelect}
-                    label={t("App to record")}
-                    placeholder={t("Choose an open app…")}
-                    value={s.source === "app" ? s.appExe : null}
-                    options={appChoices(apps, s.appExe)}
-                    onopen={loadApps}
-                    onchange={(exe) => {
-                      choosingApp = false;
-                      update({ source: "app", appExe: exe });
-                    }}
-                  />
-                {:else}
-                  <span class="note">
-                    {s.source === "game" ? t("Starts by itself when a game is in front. Nothing else is recorded.") : t("Everything on your main display.")}
-                  </span>
-                {/if}
               </div>
-              <div class="row">
-                <span class="name">{t("Clip length")}</span>
+              {#if pickingApp}
+                <div class="set-row" in:fade>
+                  <span class="set-text">{t("App to record")}</span>
+                  <div class="pick">
+                    <Select
+                      bind:this={appSelect}
+                      label={t("App to record")}
+                      placeholder={t("Choose an open app…")}
+                      value={s.source === "app" ? s.appExe : null}
+                      options={appChoices(apps, s.appExe)}
+                      onopen={loadApps}
+                      onchange={(exe) => {
+                        choosingApp = false;
+                        update({ source: "app", appExe: exe });
+                      }}
+                    />
+                  </div>
+                </div>
+              {/if}
+              <div class="set-row">
+                <span class="set-text">{t("Clip length")}</span>
                 <Segmented
                   label={t("Clip length")}
                   value={s.bufferSeconds}
@@ -160,13 +171,13 @@
                   onchange={(v) => update({ bufferSeconds: v })}
                 />
               </div>
-              <div class="row">
-                <span class="name">{t("Record my voice")}</span>
+              <div class="set-row">
+                <span class="set-text">{t("Record my voice")}</span>
                 <Switch checked={s.recordMic} label={t("Record my voice")} onchange={(v) => update({ recordMic: v })} />
               </div>
               {#if s.recordMic}
-                <div class="row">
-                  <span class="name">{t("Microphone")}</span>
+                <div class="set-row">
+                  <span class="set-text">{t("Microphone")}</span>
                   <div class="pick">
                     <Select label={t("Microphone")} value={s.micDevice} options={micOptions} onchange={(v) => update({ micDevice: v })} />
                   </div>
@@ -179,18 +190,16 @@
           {:else}
             <h1>{t("One key, and it's saved")}</h1>
             <p>{t("Press it in any game. Replix saves what just happened, and the game keeps running.")}</p>
+            <div class="drawn"><Band {...kept(store.status, s)} label /></div>
             <button type="button" class="keys" class:pressed class:tried disabled={!s.hotkeys.clip} onclick={tryKeys}>
               {#each clipKeys as key, i (i)}
-                {#if i > 0}<span class="plus mono">+</span>{/if}
-                <span class="cap mono">{key}</span>
+                {#if i > 0}<span class="plus">+</span>{/if}
+                <span class="cap">{key}</span>
               {/each}
             </button>
             <div class="result" role="status">
               {#if tried}
-                <span class="saved">
-                  <span class="tick"><Icon name="check" size={14} /></span>
-                  {t("That's it. In a game, this saves a {length} clip.", { length: lengthLabel(s.bufferSeconds) })}
-                </span>
+                <span class="saved" in:fade><Icon name="check" size={16} />{t("That's it. In a game, this saves a {length} clip.", { length: lengthLabel(s.bufferSeconds) })}</span>
               {:else if s.hotkeys.clip}
                 <span class="hint">{t("Click the keys to try it.")}</span>
               {/if}
@@ -198,9 +207,9 @@
             {#if store.conflicts.length}
               <p class="warn">{t("{names} is taken by another program. Pick a different key in Settings.", { names: store.conflicts.join(", ") })}</p>
             {/if}
-            <div class="panel card">
-              <div class="row">
-                <span class="name">{isWindows ? t("Start with Windows") : t("Start when you log in")}</span>
+            <div class="set">
+              <div class="set-row">
+                <span class="set-text">{isWindows ? t("Start with Windows") : t("Start when you log in")}</span>
                 <Switch checked={s.launchAtStartup} label={isWindows ? t("Start with Windows") : t("Start when you log in")} onchange={(v) => update({ launchAtStartup: v })} />
               </div>
             </div>
@@ -211,7 +220,9 @@
 
     <div class="nav">
       {#if step > 0}
-        <button type="button" class="btn ghost" onclick={back}>{t("Back")}</button>
+        <button type="button" class="btn ghost first" onclick={back}>{t("Back")}</button>
+      {:else}
+        <button type="button" class="btn ghost first" onclick={finish}>{t("Skip setup")}</button>
       {/if}
       <button type="button" class="btn primary" onclick={next}>
         {current === "key" ? t("Open my library") : t("Next")}
@@ -227,128 +238,89 @@
     min-height: 0;
     display: grid;
     place-items: center;
-    padding: 8px 24px 24px;
+    padding: var(--bar) 24px 24px;
   }
+  /* The same height on both steps, so the mark and the buttons stay where they are. */
   .frame {
-    width: min(520px, 100%);
-    height: min(680px, 100%);
+    width: min(500px, 100%);
+    height: min(540px, 100%);
     display: flex;
     flex-direction: column;
   }
-  .top {
+  .progress {
     display: flex;
     align-items: center;
-    gap: 16px;
-    min-height: 36px;
+    gap: 14px;
+    margin-bottom: 20px;
   }
-  .progress {
-    flex: 1;
+  .sign {
     display: flex;
-    gap: 6px;
   }
-  .progress span {
-    flex: 1;
-    height: 4px;
-    border-radius: 2px;
-    background: var(--surface);
-    transition: background-color 300ms ease;
+  .beat {
+    animation: beat 420ms var(--travel);
   }
-  .progress span.done {
-    background: var(--accent);
-  }
-  .skip {
-    border: 0;
-    background: transparent;
-    color: var(--ghost);
-    font-size: 12.5px;
-    padding: 6px 4px;
-  }
-  .skip:hover {
-    color: var(--ink);
+  @keyframes beat {
+    35% {
+      transform: scale(1.12);
+    }
   }
   .copy {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    animation: copy 360ms var(--travel);
+    /* Room for the fills that reach past the words. */
+    margin: 0 -18px;
+    padding: 0 18px;
   }
-  /* Centred while it fits; scrolls from the top once it doesn't. */
   .inner {
-    margin: auto 0;
-    padding: 24px 0 8px;
+    padding-bottom: 8px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    align-items: flex-start;
+  }
+  .set {
+    align-self: stretch;
+    margin-top: 16px;
   }
   h1 {
-    margin: 0;
-    font-size: clamp(24px, 2.8vw, 30px);
-    line-height: 1.12;
-    font-weight: 800;
+    margin: 0 0 6px;
+    font-size: 22px;
+    line-height: 1.2;
+    font-weight: 600;
     letter-spacing: -0.02em;
     text-wrap: balance;
   }
   p {
     margin: 0;
-    max-width: 46ch;
+    max-width: 58ch;
     color: var(--muted);
-    font-size: 14px;
-    line-height: 1.55;
+    line-height: 1.5;
     text-wrap: pretty;
   }
   .warn {
-    color: var(--red);
-  }
-  .card {
-    margin-top: 6px;
-    padding: 4px 20px;
-    display: flex;
-    flex-direction: column;
-  }
-  .row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 10px 16px;
-    min-height: 56px;
-    padding: 8px 0;
-  }
-  .row + .row {
-    border-top: 1px solid var(--line);
-  }
-  .row.stack {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 14px 0;
-  }
-  .name {
-    font-size: 14px;
-    font-weight: 600;
-  }
-  .note {
-    font-size: 12.5px;
-    color: var(--muted);
+    margin-top: 8px;
+    color: var(--danger);
   }
   /* Grows for a long microphone name; the label beside it gives way. */
   .pick {
     flex: 0 1 auto;
-    min-width: min(240px, 100%);
+    min-width: 0;
     max-width: 65%;
+    margin: -3px -10px -3px 0;
   }
   .meter {
-    padding: 0 0 16px;
+    padding-top: 4px;
+  }
+  .drawn {
+    margin-top: 20px;
   }
   .keys {
-    align-self: flex-start;
-    margin-top: 10px;
+    margin-top: 24px;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     padding: 0;
     border: 0;
+    border-radius: var(--radius);
     background: transparent;
     color: var(--ink);
   }
@@ -358,95 +330,57 @@
   .cap {
     display: grid;
     place-items: center;
-    min-width: 64px;
-    height: 64px;
-    padding: 0 20px;
-    border-radius: 16px;
+    min-width: 56px;
+    height: 56px;
+    padding: 0 18px;
+    border-radius: var(--radius);
     background: var(--surface);
-    box-shadow: inset 0 -4px 0 var(--black);
-    font-size: 20px;
+    font-size: 18px;
+    font-weight: 500;
     transition:
-      transform 90ms ease,
-      box-shadow 90ms ease,
-      background-color 160ms ease;
+      transform 120ms var(--travel),
+      background-color 200ms ease,
+      color 200ms ease;
   }
-  .keys:not(:disabled):hover .cap {
-    background: var(--raised);
+  .keys:not(:disabled, .tried, .pressed):hover .cap {
+    background: var(--hover);
   }
-  .keys.tried .cap {
-    background: var(--raised);
-    box-shadow:
-      inset 0 0 0 1.5px var(--accent),
-      inset 0 -4px 0 var(--black);
+  .keys.tried .cap,
+  .keys.pressed .cap {
+    background: var(--accent);
+    color: var(--on-accent);
   }
   .keys.pressed .cap {
-    transform: translateY(3px);
-    box-shadow:
-      inset 0 0 0 1.5px var(--accent),
-      inset 0 -1px 0 var(--black);
+    transform: scale(0.94);
   }
   .plus {
-    font-size: 18px;
+    font-size: 15px;
     color: var(--ghost);
   }
   .result {
-    min-height: 40px;
+    height: 44px;
     display: flex;
     align-items: center;
   }
   .hint {
-    font-size: 12.5px;
     color: var(--ghost);
   }
   .saved {
+    margin-left: -2px;
     display: inline-flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 16px 8px 8px;
-    border-radius: 20px;
-    background: var(--surface);
-    font-size: 13.5px;
-    font-weight: 600;
-    animation: pop 300ms var(--travel);
-  }
-  .tick {
-    width: 24px;
-    height: 24px;
-    flex: none;
-    border-radius: 12px;
-    display: grid;
-    place-items: center;
-    background: var(--accent);
-    color: var(--on-accent);
+    gap: 8px;
+    font-weight: 500;
   }
   .nav {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
     gap: 8px;
     padding-top: 16px;
   }
-  .nav .btn.primary {
-    min-width: 120px;
-  }
-  @keyframes copy {
-    from {
-      opacity: 0;
-      transform: translateY(10px);
-    }
-  }
-  @keyframes pop {
-    from {
-      opacity: 0;
-      transform: translateY(6px) scale(0.96);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .copy,
-    .saved {
-      animation: none;
-    }
-    .cap {
-      transition: none;
-    }
+  /* The way back, or past all this, stands apart from the way on. */
+  .first {
+    margin: 0 auto 0 -10px;
   }
 </style>

@@ -82,6 +82,7 @@
       "M3 8.5a2 2 0 0 1 2-2h1.5l1.2-1.6a1 1 0 0 1 .8-.4h3a1 1 0 0 1 .8.4l1.2 1.6H15a2 2 0 0 1 2 2V14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" +
       ring(10, 11.2, 2.6),
     record: ring(10, 10, 5.6),
+    stop: box(5.5, 5.5, 9, 9, 2),
     close: "M5 5l10 10M15 5L5 15",
     check: "M4 10.5l4 4 8-9",
     game: "M6 7h8a4 4 0 0 1 3.9 4.9l-.6 2.5a2 2 0 0 1-3.4.9L12.5 14h-5l-1.4 1.3a2 2 0 0 1-3.4-.9l-.6-2.5A4 4 0 0 1 6 7zM7 9.5v2M6 10.5h2M13 10h.01",
@@ -117,6 +118,7 @@
     globe: ring(10, 10, 7) + "M3 10h14M10 3c2 2 2.8 4.4 2.8 7s-.8 5-2.8 7c-2-2-2.8-4.4-2.8-7S8 5 10 3z",
     edit: PENCIL,
     plus: "M10 4v12M4 10h12",
+    minus: "M4 10h12",
     scissors: ring(6, 6, 2) + ring(6, 14, 2) + "M7.6 7.2L16 14.5M7.6 12.8L16 5.5",
     undo: "M7.5 5L4 8.5 7.5 12M4 8.5h8a4 4 0 0 1 0 8h-2",
     redo: "M12.5 5L16 8.5 12.5 12M16 8.5H8a4 4 0 0 0 0 8h2",
@@ -130,10 +132,12 @@
   };
   // Drawn solid. They keep the stroke too, so a filled icon has the same round outline and
   // size as its outlined form (a star turning solid does not shrink).
-  const FILLED = new Set(["play", "pause", "record"]);
+  const FILLED = new Set(["play", "pause", "record", "stop"]);
 </script>
 
 <script lang="ts">
+  import { swap } from "../lib/motion";
+
   let { name, size = 18, filled = false }: { name: string; size?: number; filled?: boolean } = $props();
   const solid = $derived(filled || FILLED.has(name));
 </script>
@@ -143,11 +147,14 @@
   height={size}
   viewBox="0 0 20 20"
   aria-hidden="true"
-  fill={solid ? "currentColor" : "none"}
+  fill="none"
   stroke="currentColor"
   stroke-width="1.7"
   stroke-linecap="round"
   stroke-linejoin="round"
 >
-  <path d={PATHS[name] ?? ""} />
+  <!-- An icon that changes (play and pause, a star filled in) blends into the next one. -->
+  {#key `${name} ${solid}`}
+    <path d={PATHS[name] ?? ""} fill={solid ? "currentColor" : "none"} transition:swap />
+  {/key}
 </svg>

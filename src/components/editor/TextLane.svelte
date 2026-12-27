@@ -3,6 +3,7 @@
   import type { EditorSession } from "../../lib/editor/session.svelte";
   import { position } from "../../lib/format";
   import { t } from "../../lib/i18n.svelte";
+  import { pop } from "../../lib/motion";
   import { fit } from "../../lib/place";
   import { tip } from "../../lib/tooltip";
   import Icon from "../Icon.svelte";
@@ -97,10 +98,10 @@
 
 {#if selected && ed.selectedText !== null}
   {@const i = ed.selectedText}
-  <div class="text-menu" role="dialog" aria-label={t("Text")} bind:this={panel} use:outside={() => (ed.selectedText = null)}>
+  <div class="text-menu menu" role="dialog" aria-label={t("Text")} bind:this={panel} use:outside={() => (ed.selectedText = null)} transition:pop>
     <!-- svelte-ignore a11y_autofocus -->
     <input
-      class="words"
+      class="words field"
       aria-label={t("Words")}
       placeholder={t("Your text")}
       maxlength="80"
@@ -112,7 +113,7 @@
         selected.text = words;
         scheduleDraw(i, words);
       }}
-      onblur={(e) => flushDraw(i, e.currentTarget.value)}
+      onblur={(e) => ed.selectedText !== null && flushDraw(ed.selectedText, e.currentTarget.value)}
       onkeydown={(e) => {
         if (e.key === "Enter") {
           flushDraw(i, e.currentTarget.value);
@@ -131,7 +132,7 @@
         oninput={(v) => ed.setTextSize(i, v / 100)}
       />
     </div>
-    <button type="button" class="remove" onclick={() => ed.removeText(i)}>
+    <button type="button" class="menu-row danger" onclick={() => ed.removeText(i)}>
       <Icon name="trash" size={16} />{t("Remove text")}
     </button>
   </div>
@@ -139,7 +140,7 @@
 
 <style>
   .text-lane {
-    height: 30px;
+    height: 28px;
   }
   .bar {
     position: absolute;
@@ -150,15 +151,16 @@
     align-items: center;
     padding: 0;
     border: 0;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--pink) 30%, var(--surface));
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--mark) 26%, var(--surface));
     color: var(--ink);
     cursor: grab;
     touch-action: none;
     overflow: hidden;
+    transition: background-color 160ms ease;
   }
   .bar.selected {
-    box-shadow: inset 0 0 0 2px var(--pink);
+    background: color-mix(in srgb, var(--mark) 46%, var(--surface));
   }
   .label {
     flex: 1;
@@ -167,15 +169,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11.5px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 500;
     pointer-events: none;
   }
   .edge {
-    width: 6px;
+    width: 5px;
     align-self: stretch;
     flex: none;
-    background: var(--pink);
+    background: var(--mark);
     cursor: ew-resize;
     opacity: 0;
     transition: opacity 140ms ease;
@@ -187,52 +189,16 @@
   .text-menu {
     position: fixed;
     z-index: 50;
-    width: 260px;
-    padding: 8px;
-    border-radius: 20px;
-    background: var(--raised);
-    box-shadow:
-      0 0 0 1px rgb(255 255 255 / 0.04),
-      0 14px 36px rgb(0 0 0 / 0.5);
+    width: 230px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-  }
-  .words {
-    height: 34px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 14px;
-    background: var(--black);
-    color: var(--ink);
-    font: inherit;
-    font-weight: 600;
-  }
-  .words:focus-visible {
-    outline: 2px solid var(--pink);
-    outline-offset: -2px;
+    gap: 4px;
   }
   .size {
     display: grid;
     grid-template-columns: auto 1fr;
     align-items: center;
     gap: 12px;
-    padding: 0 6px 0 12px;
-  }
-  .remove {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 34px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 14px;
-    background: transparent;
-    color: var(--red);
-    font-weight: 600;
-    text-align: left;
-  }
-  .remove:hover {
-    background: var(--hover);
+    padding: 0 8px;
   }
 </style>

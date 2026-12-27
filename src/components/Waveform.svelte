@@ -104,7 +104,7 @@
   .wave {
     position: absolute;
     inset: 0;
-    color: color-mix(in srgb, var(--accent) 70%, transparent);
+    color: color-mix(in srgb, var(--accent) 62%, transparent);
   }
   .wave.muted {
     color: rgb(255 255 255 / 0.14);

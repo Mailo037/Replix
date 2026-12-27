@@ -1,14 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="#141414"/>
-  <g fill="#FF9A3C">
-    <rect x="332" y="212" width="96" height="96" rx="10"/>
-    <rect x="332" y="340" width="96" height="96" rx="10"/>
-    <rect x="332" y="468" width="96" height="96" rx="10"/>
-    <rect x="332" y="596" width="96" height="96" rx="10"/>
-    <rect x="332" y="724" width="96" height="96" rx="10"/>
-    <rect x="460" y="340" width="96" height="96" rx="10"/>
-    <rect x="460" y="468" width="96" height="96" rx="10"/>
-    <rect x="460" y="596" width="96" height="96" rx="10"/>
-    <rect x="588" y="468" width="96" height="96" rx="10"/>
+  <defs>
+    <linearGradient id="tileFace" gradientUnits="userSpaceOnUse" x1="330" y1="0" x2="694" y2="1024"><stop offset="0" stop-color="#1a1a1b"/><stop offset="1" stop-color="#000000"/></linearGradient>
+    <linearGradient id="tileEdge" gradientUnits="userSpaceOnUse" x1="330" y1="0" x2="694" y2="1024"><stop offset="0" stop-color="#5a5a5d"/><stop offset="1" stop-color="#1c1c1d"/></linearGradient>
+    <linearGradient id="markFace" gradientUnits="userSpaceOnUse" x1="390" y1="170" x2="634" y2="850"><stop offset="0" stop-color="#e6e6e8"/><stop offset="1" stop-color="#939398"/></linearGradient>
+    <linearGradient id="markEdge" gradientUnits="userSpaceOnUse" x1="390" y1="170" x2="634" y2="850"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e8e8ea"/></linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="20"/></filter>
+  </defs>
+  <rect width="1024" height="1024" rx="230" fill="url(#tileEdge)"/>
+  <rect x="7" y="7" width="1010" height="1010" rx="223" fill="url(#tileFace)"/>
+  <g transform="translate(512 512) scale(1) translate(-512 -512)">
+    <g filter="url(#shadow)" transform="translate(0 18)"><g opacity="0.5"><rect x="176" y="398" width="80" height="228" rx="40" fill="#000"/><rect x="302" y="318" width="80" height="388" rx="40" fill="#000"/><path d="M500 318V706L776 512Z" fill="#000" stroke="#000" stroke-width="144" stroke-linejoin="round"/></g></g>
+    <g opacity="1"><rect x="176" y="398" width="80" height="228" rx="40" fill="url(#markEdge)"/><rect x="302" y="318" width="80" height="388" rx="40" fill="url(#markEdge)"/><path d="M500 318V706L776 512Z" fill="url(#markEdge)" stroke="url(#markEdge)" stroke-width="144" stroke-linejoin="round"/></g>
+    <g opacity="0.4"><rect x="178.4" y="400.4" width="75.2" height="223.2" rx="37.6" fill="url(#markFace)"/><rect x="304.4" y="320.4" width="75.2" height="383.2" rx="37.6" fill="url(#markFace)"/><path d="M500 318V706L776 512Z" fill="url(#markFace)" stroke="url(#markFace)" stroke-width="139.2" stroke-linejoin="round"/></g>
+    <g opacity="0.4"><rect x="180.8" y="402.8" width="70.4" height="218.4" rx="35.2" fill="url(#markFace)"/><rect x="306.8" y="322.8" width="70.4" height="378.4" rx="35.2" fill="url(#markFace)"/><path d="M500 318V706L776 512Z" fill="url(#markFace)" stroke="url(#markFace)" stroke-width="134.4" stroke-linejoin="round"/></g>
+    <g opacity="0.4"><rect x="183.2" y="405.2" width="65.6" height="213.6" rx="32.8" fill="url(#markFace)"/><rect x="309.2" y="325.2" width="65.6" height="373.6" rx="32.8" fill="url(#markFace)"/><path d="M500 318V706L776 512Z" fill="url(#markFace)" stroke="url(#markFace)" stroke-width="129.6" stroke-linejoin="round"/></g>
+    <g opacity="0.4"><rect x="185.6" y="407.6" width="60.8" height="208.8" rx="30.4" fill="url(#markFace)"/><rect x="311.6" y="327.6" width="60.8" height="368.8" rx="30.4" fill="url(#markFace)"/><path d="M500 318V706L776 512Z" fill="url(#markFace)" stroke="url(#markFace)" stroke-width="124.8" stroke-linejoin="round"/></g>
+    <g opacity="1"><rect x="188" y="410" width="56" height="204" rx="28" fill="url(#markFace)"/><rect x="314" y="330" width="56" height="364" rx="28" fill="url(#markFace)"/><path d="M500 318V706L776 512Z" fill="url(#markFace)" stroke="url(#markFace)" stroke-width="120" stroke-linejoin="round"/></g>
   </g>
 </svg>

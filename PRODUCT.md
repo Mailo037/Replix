@@ -16,7 +16,7 @@ Success: saving a clip takes one key press, and finding and cleaning it up takes
 
 ## Brand Personality
 
-Calm and precise. Graphite is the default background. Use a restrained accent for actions and keep recording state easy to read.
+Calm and precise. Black and silver by default, like the app icon: the clips bring the colour. Use a restrained accent for actions and keep recording state easy to read.
 
 References:
 - Hamstr: calm dark surfaces and one accent.

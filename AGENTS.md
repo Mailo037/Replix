@@ -2,7 +2,8 @@
 
 Replix is a Tauri 2 app: a Svelte page (`src/`) and a Rust backend (`src-tauri/`). It records
 with FFmpeg as a helper process. [PRODUCT.md](PRODUCT.md) says what it is for and how it should
-feel; [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) how to build, test and release it.
+feel; [DESIGN.md](DESIGN.md) how it looks and which parts to build screens from;
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) how to build, test and release it.
 
 ## Every change works on Windows, Linux and macOS
 
@@ -114,6 +115,9 @@ like one set: soft and round, never boxy or pointed.
   `M x y h.01` with the round stroke.
 - **Size.** 16 in buttons and menus, 18 (the default) in the sidebar and lists, 12–14 inside
   badges and small chips. Don't scale the stroke.
+- **Changing.** `Icon` blends from one icon to the next by itself when `name` or `filled`
+  changes; use one `<Icon>` with a changing name, not two in an `{#if}`.
+- **No box behind it.** An icon stands on the page; only a button gets a fill, under the pointer.
 - **Window buttons** (`TitleBar.svelte`) are 10×10 with a 1 px stroke to match the system's own,
   but follow the same rule: round ends, rounded box.
 - **Program icons** in the editor come from the system (`appIcons.svelte.ts`) and are shown

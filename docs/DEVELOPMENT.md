@@ -36,6 +36,12 @@ its commands from fixtures, records every call so a test can check what was sent
 send events. The first time, `npx playwright install chromium` fetches the browser. The
 media in `tests/fixtures` is VP9 and Opus, which Playwright's Chromium plays.
 
+## App icon
+
+`node scripts/icons.mjs` draws the icon and writes every size in `src-tauri/icons`. To change it,
+change the drawing in that script, and `src/components/Mark.svelte`, which shows the same mark in
+the window.
+
 ## Releasing
 
 ```powershell

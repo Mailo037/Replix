@@ -95,7 +95,7 @@
 
 <style>
   .strip {
-    height: 46px;
+    height: 44px;
     background-size: 100% 100%;
   }
   /* A slow part: a band along the bottom with its speed. */
@@ -103,24 +103,24 @@
     position: absolute;
     bottom: 3px;
     height: 14px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--lavender) 70%, transparent);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--mark) 70%, transparent);
     pointer-events: none;
     overflow: hidden;
   }
   .slow-label {
     display: block;
     padding: 0 5px;
-    font-size: 10px;
+    font-size: 11px;
     line-height: 14px;
-    color: var(--on-sticker);
+    color: var(--on-mark);
   }
   .range {
     position: absolute;
     top: 0;
     bottom: 0;
     border: 2px solid var(--accent);
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
     pointer-events: none;
   }
   .handle {
@@ -131,14 +131,14 @@
     width: 9px;
     padding: 0;
     border: 0;
-    border-radius: 10px 0 0 10px;
+    border-radius: var(--radius-sm) 0 0 var(--radius-sm);
     background: var(--accent);
     cursor: ew-resize;
     touch-action: none;
   }
   .handle.end {
     margin-left: -9px;
-    border-radius: 0 10px 10px 0;
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   }
   .handle::after {
     content: "";
@@ -148,7 +148,7 @@
     width: 2px;
     height: 12px;
     margin-top: -6px;
-    border-radius: 1px;
+    border-radius: var(--radius-sm);
     background: var(--on-accent);
     opacity: 0.55;
   }

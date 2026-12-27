@@ -1,42 +1,73 @@
 @import "@fontsource-variable/inter/index.css";
-@import "@fontsource/dm-mono/400.css";
-@import "@fontsource/dm-mono/500.css";
 
-/* Graphite: surfaces step up in lightness, canvas → overlay → surface → raised. */
+/* One black sheet, as in the icon, on a lighter desk: the page lies flat on the sheet, the rail
+   on the desk, and the only colour is the clips' own. The rules behind these values are in
+   DESIGN.md. */
 :root {
-  --canvas: #141416;
-  --overlay: #1c1c1f;
-  --surface: #242428;
-  --raised: #2e2e33;
-  --hover: #36363c;
-  --line: #333338;
-  --black: #0c0c0d;
-  --ink: #f2f2f4;
-  --muted: #c3c3c9;
-  --ghost: #9d9da6;
-  --red: #ff8a8a;
-  --accent: #91b9ee;
-  --on-accent: #17111f;
-  /* The entry a menu or list points at (pointer or keys): a touch of the accent over the
-     menu's own colour, clearly lit on every theme and with every accent. */
-  --menu-point: color-mix(in srgb, var(--accent) 16%, var(--raised));
-
-  /* Track colours in the editor. */
-  --pink: #ff9ec0;
-  --lavender: #c9b6ff;
-  --on-sticker: #17111f;
+  --canvas: #0f0f11;
+  --desk: #28282d; /* what the sheet lies on: the rail and the recorder above it */
+  --overlay: #18181b; /* wells: fields and the timeline's lanes */
+  --surface: #202024; /* what the pointer is on */
+  --raised: #222226; /* what floats: menus, notes, dialogs */
+  --hover: #313137; /* rails of switches and sliders */
+  --line: #2c2c31;
+  --black: #070708;
+  --ink: #f0f0f2;
+  --muted: #b9b9c1;
+  --ghost: #95959f;
+  /* Taking things away, and what went wrong. Nothing else is red but a running session. */
+  --danger: #ff9797;
+  --live: #ff6257;
+  /* Silver, like the mark. The person can pick another one. */
+  --accent: #d5d5db;
+  --on-accent: #121214;
+  /* What is chosen: a lighter fill, never a frame. Mixed from the text's colour, so it keeps
+     the theme's own tint whatever the accent is. */
+  --chosen: color-mix(in srgb, var(--ink) 9%, var(--surface));
+  /* The entry a menu points at, on the menu's own colour; weaker than what is chosen there. */
+  --menu-point: color-mix(in srgb, var(--ink) 7%, var(--raised));
+  /* What the pointer is on, on the desk. */
+  --desk-point: color-mix(in srgb, var(--ink) 9%, var(--desk));
+  /* Moments marked in time: markers, slow parts, a track's own ends, texts. */
+  --mark: #c3b6f0;
+  --on-mark: #121214;
 
   --sans: "Inter Variable", system-ui, sans-serif;
-  --mono: "DM Mono", ui-monospace, monospace;
 
-  --r-panel: 22px;
-  --r-row: 16px;
-  --r-control: 16px;
-  --r-thumb: 20px;
+  /* The two corners there are. Round (50%) is for knobs, dots and play. */
+  --radius: 10px;
+  --radius-sm: 6px;
 
+  /* The one line on top. On its left the recorder, on its right settings and the window's
+     buttons; a page puts what it shows between them (.topline). The recorder is as wide as the
+     rail below it; on a page without a rail only its sign is left. A page's title starts
+     --lead from the window's edge, or --lead-side from the rail's. */
+  --bar: 48px;
+  --lead: 56px;
+  --lead-side: 46px;
+  --tail: 184px;
+  /* The rail beside the library and the settings; App.svelte sets it, so all that lines up
+     with it moves together. */
+  --side: 220px;
+  --edge: 16px;
+
+  --float: 0 0 0 1px rgb(255 255 255 / 0.07), 0 12px 32px rgb(0 0 0 / 0.5);
   --travel: cubic-bezier(0.22, 0.61, 0.36, 1);
 
   color-scheme: dark;
+}
+
+@property --side {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 220px;
+}
+/* 1 while a page has a rail, 0 without. App.svelte sets it for the sheet, TitleBar.svelte for
+   the recorder. */
+@property --beside {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
 }
 
 * {
@@ -50,8 +81,8 @@ body {
   background: var(--canvas);
   color: var(--ink);
   font-family: var(--sans);
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: 13px;
+  line-height: 1.4;
   -webkit-font-smoothing: antialiased;
   user-select: none;
   overflow: hidden;
@@ -82,21 +113,17 @@ button {
   height: 100%;
 }
 
-.mono {
-  font-family: var(--mono);
-}
-
-.badge {
-  font-family: var(--mono);
-  font-size: 11.5px;
-  font-weight: 500;
-  white-space: nowrap;
+/* Times, sizes and counts: the same letters, but every digit as wide as the next, so running
+   numbers stand still and columns line up. */
+.mono,
+.meta {
+  font-variant-numeric: tabular-nums;
 }
 
 h1,
 h2,
 h3 {
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
 
 .meta {
@@ -111,6 +138,290 @@ h3 {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* ---- The one line on top: what a page shows and what can be done with it. ---- */
+
+.topline {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--bar);
+  padding: 0 var(--tail) 0 var(--start, var(--lead));
+  min-width: 0;
+}
+.topline h1 {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* After the way back, as far in as the clip's title in the editor. */
+.topline > .icon-btn + h1 {
+  margin-left: 8px;
+}
+/* Smaller words beside larger ones: sat down a hair, onto the same line. */
+.topline .meta,
+.menu-note,
+.side-count {
+  padding-top: 1px;
+}
+.topline .meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The empty rest of the line; the window is dragged by it. */
+.topline .grow {
+  flex: 1 1 8px;
+  align-self: stretch;
+}
+
+/* ---- The rail beside the library and the settings. It has no fill of its own: it lies on the
+   desk, which App.svelte shows beside the sheet. Its icons never move: folding it only fades the
+   words and slides the sheet's edge. ---- */
+
+.side {
+  width: var(--side);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  margin-top: var(--bar);
+  padding: 2px 4px 12px;
+  /* The scrollbars of its lists. */
+  --hover: color-mix(in srgb, var(--ink) 18%, var(--desk));
+}
+.side-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* A row keeps a place free in front of its icon, for the two bars that mark the open page
+   (Bars.svelte). */
+.side-row {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 32px;
+  flex: none;
+  padding: 0 14px 0 17px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.side-row > svg {
+  flex: none;
+}
+.side-row:focus-visible {
+  outline-offset: -2px;
+}
+.side-row:hover {
+  background: var(--desk-point);
+  color: var(--ink);
+}
+.side-row[aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.side-row[aria-current] > svg {
+  color: var(--accent);
+}
+.side-word {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 140ms ease 150ms;
+}
+.side-count {
+  flex: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ghost);
+  transition: opacity 140ms ease 150ms;
+}
+.side-row:hover .side-count {
+  color: var(--muted);
+}
+.side-row[aria-current] .side-count {
+  color: var(--ink);
+}
+/* Folding: the words are gone before the edge reaches them, and never squeezed. */
+.side.compact .side-word,
+.side.compact .side-count {
+  opacity: 0;
+  transition: opacity 80ms ease;
+}
+.side.compact .side-word {
+  flex: none;
+  width: 126px;
+}
+
+/* ---- Menus: small rows on one floating sheet. The right-click menus, the lists that drop
+   down and the panels in the editor all use these. ---- */
+
+.menu {
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--float);
+  --chosen: color-mix(in srgb, var(--ink) 13%, var(--raised));
+}
+.menu-row {
+  width: 100%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  transition: background-color 100ms ease;
+}
+.menu-row > svg {
+  flex: none;
+  color: var(--muted);
+}
+.menu-row:hover:not(:disabled),
+.menu-row[aria-expanded="true"],
+.menu-row:focus-visible {
+  background: var(--menu-point);
+}
+.menu-row.chosen,
+.menu-row.chosen:hover:not(:disabled) {
+  background: var(--chosen);
+}
+/* On the lighter fill the quiet words step up, so they stay as easy to read. */
+.menu-row.chosen :is(.menu-note, .meta),
+.menu-row:hover:not(:disabled) :is(.menu-note, .meta),
+.menu-row[aria-expanded="true"] :is(.menu-note, .meta),
+.menu-row:focus-visible :is(.menu-note, .meta) {
+  color: var(--muted);
+}
+.menu-row:focus-visible {
+  outline-offset: -2px;
+}
+.menu-row:disabled {
+  color: var(--ghost);
+  cursor: default;
+}
+.menu-row:disabled > svg {
+  opacity: 0.6;
+}
+.menu-row.danger:not(:disabled),
+.menu-row.danger:not(:disabled) > svg {
+  color: var(--danger);
+}
+/* A word after the entry: its key, how long it lasts, how many. */
+.menu-note {
+  margin-left: auto;
+  padding-left: 16px;
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--ghost);
+}
+.menu-head {
+  padding: 4px 8px 2px;
+  font-size: 12px;
+  color: var(--ghost);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Groups are told apart by a gap with a hair of a line in it. */
+.menu-gap {
+  flex: none;
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--line);
+}
+
+/* A field to write in: the one thing that has a fill before it is touched. */
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--overlay);
+  color: var(--ghost);
+  transition: background-color 160ms ease;
+}
+.menu .field,
+.menu input.field {
+  background: var(--canvas);
+  border-radius: var(--radius-sm);
+}
+.field:focus-within,
+input.field:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+input.field {
+  width: 100%;
+  color: var(--ink);
+  font-weight: 500;
+}
+.field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  color: var(--ink);
+}
+input::placeholder {
+  color: var(--ghost);
+}
+
+/* A key to press. */
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .scroll {
@@ -191,101 +502,231 @@ h3 {
 
 ::-webkit-scrollbar-thumb {
   border: 4px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--hover) padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   border-width: 3px;
-  background-color: #4a3d63;
+  background-color: var(--ghost);
 }
 
-/* Buttons: primary (accent), neutral (surface), ghost. */
+/* Buttons. Only the one main thing to do is filled; the rest is a word or an icon that gets
+   its fill under the pointer. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 18px;
+  gap: 7px;
+  flex: none;
+  height: 30px;
+  padding: 0 10px;
   border: 0;
-  border-radius: var(--r-control);
-  background: var(--surface);
+  border-radius: var(--radius);
+  background: transparent;
   color: var(--ink);
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   white-space: nowrap;
-  transition: transform 120ms var(--travel), background-color 160ms ease;
+  transition: transform 120ms var(--travel), background-color 160ms ease, color 160ms ease;
 }
 
 .btn:hover {
-  background: var(--raised);
+  background: var(--surface);
 }
 
 .btn:active {
-  transform: translateY(1px) scale(0.97);
+  transform: scale(0.97);
 }
 
 .btn.primary {
+  padding: 0 14px;
   background: var(--accent);
   color: var(--on-accent);
+  font-weight: 600;
 }
 
 .btn.primary:hover {
-  filter: brightness(1.06);
+  background: color-mix(in srgb, var(--accent) 88%, #fff);
 }
 
 .btn.ghost {
-  background: transparent;
   color: var(--muted);
 }
 
 .btn.ghost:hover {
-  background: var(--surface);
   color: var(--ink);
 }
 
-.btn.small {
-  height: 30px;
-  padding: 0 12px;
-  gap: 6px;
-  font-size: 12.5px;
-  border-radius: var(--r-control);
+.btn.danger {
+  color: var(--danger);
 }
 
-.btn:disabled {
-  background: var(--surface);
+.btn:disabled,
+.btn.primary:disabled {
+  background: transparent;
   color: var(--ghost);
   cursor: default;
   transform: none;
-  filter: none;
+}
+
+.btn.primary:disabled {
+  background: var(--overlay);
 }
 
 .icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: 0;
-  border-radius: var(--r-control);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  transition: transform 120ms var(--travel), background-color 160ms ease, color 160ms ease;
+}
+
+.icon-btn:hover:not(:disabled) {
   background: var(--surface);
   color: var(--ink);
-  transition: transform 120ms var(--travel), background-color 160ms ease;
 }
 
-.icon-btn:hover {
-  background: var(--raised);
+.icon-btn:active:not(:disabled) {
+  transform: scale(0.94);
 }
 
-.icon-btn:active {
-  transform: scale(0.92);
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
-.panel {
+/* ---- Settings, and the setup before them: a name on the left, its control on the right. The
+   words and glyphs share one right edge; a fill reaches past it. ---- */
+
+.set {
+  display: flex;
+  flex-direction: column;
+}
+/* Under the pointer a name and its control lie on one fill, so the eye keeps the row. It reaches
+   as far past a chosen fill at its end as above and below it. */
+.set-row,
+.set-line {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 -18px;
+  padding: 0 18px;
+  border-radius: var(--radius);
+  transition: background-color 160ms ease;
+}
+.set-row:hover,
+.set-line:hover {
   background: var(--overlay);
-  border-radius: var(--r-panel);
-  padding: 4px;
+}
+.set-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  padding-block: 9px;
+}
+/* A dropdown stays beside its name, however long its choice is (a microphone, say). */
+.set-row:has(> .pick) {
+  flex-wrap: nowrap;
+}
+.set-row:has(> .pick) > .set-text {
+  flex-basis: 140px;
+}
+.set-row > .segmented,
+.set-row > .btn,
+.set-row > .set-end {
+  margin-block: -3px;
+}
+.set-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-weight: 500;
+}
+.set-text .meta {
+  font-weight: 400;
+}
+/* Controls whose word or glyph ends inside their own padding hang over the edge by that much. */
+.set-end,
+.set-row > .segmented,
+.set-row > .btn:not(.primary):last-child {
+  margin-right: -10px;
+}
+
+/* The settings page: every section on one sheet, as wide as the library's pictures. What can be
+   set lies on a well of its own at the right edge, so it stands out from the words; what the
+   pointer is on is mixed from the ink, so both show on any background and on each other. Where
+   there is room the rows stand two abreast, so a name never ends up far from its control: a row
+   with many choices (.set-wide) joins in later, one that is a whole line (.set-whole) never. */
+.set-page {
+  container: settings / inline-size;
+  --well: color-mix(in srgb, var(--ink) 7%, transparent);
+  --well-point: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.set-page .set {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px 48px;
+}
+.set-page .set-row,
+.set-page .set-line {
+  align-content: center;
+  row-gap: 8px;
+  margin: 0 -12px;
+  padding-inline: 12px;
+}
+/* A name alone needs no more room than its word; a choice that has to go below its words still
+   ends at the edge all the others end at. */
+.set-page .set-text:not(:has(.meta)) {
+  flex-basis: auto;
+}
+/* In a column a dropdown with a long choice (a microphone) goes below its name, so it is read
+   whole. */
+.set-page .set-row:has(> .pick) {
+  flex-wrap: wrap;
+}
+/* No single word on a line of its own. */
+.set-page .set-text .meta {
+  text-wrap: pretty;
+}
+.set-page .set-row:hover,
+.set-page .set-line:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.set-page .set-row > .segmented,
+.set-page .set-row > .btn.well:last-child {
+  margin-right: 0;
+  margin-left: auto;
+}
+.set-page .btn.well,
+.set-page .pick .select {
+  background: var(--well);
+}
+.set-page .btn.well:hover:not(:disabled),
+.set-page .pick .select:hover,
+.set-page .pick .select.open {
+  background: var(--well-point);
+}
+@container settings (min-width: 1000px) {
+  .set-page .set {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .set-page .set > .set-whole {
+    grid-column: 1 / -1;
+  }
+}
+@container settings (min-width: 1000px) and (max-width: 1299.9px) {
+  .set-page .set > .set-wide {
+    grid-column: 1 / -1;
+  }
 }
 
 /* The one tooltip, placed by lib/tooltip.ts. */
@@ -295,19 +736,17 @@ h3 {
   margin: 0;
   width: max-content;
   max-width: min(320px, calc(100vw - 16px));
-  padding: 6px 11px;
+  padding: 4px 8px;
   border: 0;
-  border-radius: 11px;
-  /* A step lighter than menus and panels, so it stands apart over them. */
+  border-radius: var(--radius-sm);
+  /* A step lighter than menus, so it stands apart over them. */
   background: var(--hover);
   color: var(--ink);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   line-height: 1.35;
   text-wrap: balance;
-  box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.06),
-    0 8px 24px rgb(0 0 0 / 0.45);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
   pointer-events: none;
   overflow: visible;
 }
@@ -315,7 +754,7 @@ h3 {
 /* After " · ": the key, or how it works. Quieter, and on its own line only when it must. */
 .tooltip-more {
   margin-left: 8px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--muted);
 }
 
@@ -348,7 +787,6 @@ h3 {
 .resting .onboarding *::before,
 .resting .onboarding *::after,
 .resting .uploading,
-.resting .pulse,
 .resting .pending-loop {
   animation-play-state: paused !important;
 }

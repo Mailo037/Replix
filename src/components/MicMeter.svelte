@@ -6,12 +6,14 @@
   import { t } from "../lib/i18n.svelte";
   import { isMac, isWindows } from "../lib/platform";
 
-  // Live microphone level while it is on screen, drawn as a row of characters.
+  // Live microphone level while it is on screen, drawn as a row of bars like the two in the mark.
   let { device }: { device: string | null } = $props();
 
-  const CELLS = 40;
+  let width = $state(0);
+  /** As many bars as fit, each as wide as the bars of the band and as far from the next. */
+  const CELLS = $derived(Math.max(1, Math.floor((width + 3) / 8)));
   /** Above this cell the signal is close to clipping. */
-  const HOT = Math.floor(CELLS * 0.88);
+  const HOT = $derived(Math.floor(CELLS * 0.88));
 
   let root = $state<HTMLDivElement>();
   let inView = $state(false);
@@ -82,7 +84,7 @@
             : t("No signal from this mic. Check it's plugged in and not muted in the sound settings."),
         warn: true,
       };
-    if (now - clippedAt < 1200) return { text: t("Too loud. Turn the volume down a little."), warn: true };
+    if (clippedAt && now - clippedAt < 1200) return { text: t("Too loud. Turn the volume down a little."), warn: true };
     if (soundAt && now - soundAt < 2500) return { text: t("Hearing you."), warn: false };
     if (now - startedAt > 8000) return { text: t("Nothing heard yet. If you're talking, check the mic isn't muted."), warn: false };
     return { text: t("Say something and watch the bar."), warn: false };
@@ -91,16 +93,15 @@
 
 <div class="meter" bind:this={root}>
   <div
-    class="cells mono"
+    class="cells"
+    bind:clientWidth={width}
     role="meter"
     aria-label={t("Microphone level")}
     aria-valuemin={0}
     aria-valuemax={100}
     aria-valuenow={Math.round(level * 100)}
   >
-    {#each { length: CELLS } as _, i (i)}<span class:on={i < filled} class:hot={i >= HOT} class:peak={i === peakCell && i >= filled}
-        >{i < filled || i === peakCell ? "|" : "·"}</span
-      >{/each}
+    {#each { length: CELLS } as _, i (i)}<i class:on={i < filled} class:hot={i >= HOT} class:peak={i === peakCell && i >= filled}></i>{/each}
   </div>
   <span class="meta" class:warn={message.warn} role="status">{message.text}</span>
 </div>
@@ -113,32 +114,30 @@
   }
   .cells {
     display: flex;
-    justify-content: space-between;
-    height: 36px;
     align-items: center;
-    padding: 0 12px;
-    border-radius: 10px;
-    background: var(--black);
-    font-size: 14px;
-    line-height: 1;
-    color: var(--line);
-    overflow: hidden;
+    justify-content: space-between;
+    height: 22px;
   }
-  .cells span {
-    width: 0.6em;
-    text-align: center;
-    transition: color 60ms linear;
+  .cells i {
+    width: 5px;
+    height: 100%;
+    border-radius: var(--radius-sm);
+    background: var(--hover);
+    transform: scaleY(0.4);
+    transition: background-color 80ms linear, transform 120ms var(--travel);
   }
-  .on {
-    color: var(--accent);
+  .cells .on {
+    background: var(--accent);
+    transform: none;
   }
-  .on.hot {
-    color: var(--red);
+  .cells .on.hot {
+    background: var(--danger);
   }
-  .peak {
-    color: var(--muted);
+  .cells .peak {
+    background: var(--ghost);
+    transform: scaleY(0.7);
   }
-  .warn {
-    color: var(--red);
+  .meta.warn {
+    color: var(--danger);
   }
 </style>

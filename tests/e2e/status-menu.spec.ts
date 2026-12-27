@@ -76,7 +76,8 @@ test("the submenus work from the keyboard", async ({ page }) => {
   await openMenu(page);
   const row = page.getByRole("button", { name: /Whole screen/ });
   await row.focus();
-  await page.keyboard.press("ArrowLeft");
+  // The submenu opens to the right of its row.
+  await page.keyboard.press("ArrowRight");
   const item = page.getByRole("menu", { name: "Whole screen" }).getByRole("menuitemradio").first();
   await expect(item).toBeFocused();
 
@@ -96,6 +97,37 @@ test("games are picked straight from the list", async ({ page }) => {
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
+test("the band shows what is really being kept", async ({ page }) => {
+  await mockTauri(page);
+  await openMenu(page);
+  const menu = page.getByRole("dialog", { name: "Recording" });
+  const band = menu.locator(".band");
+  const tall = band.locator(".tall");
+  const say = (state: string, clipSeconds: number | null) =>
+    page.evaluate((status) => window.__emit("status", { target: null, sessionSince: null, encoder: null, error: null, ...status }), { state, clipSeconds });
+
+  // Nothing runs yet: what a clip would hold is only outlined.
+  await expect(band).toHaveClass(/soon/);
+  const half = await tall.count();
+  await menu.getByRole("button", { name: "1 min" }).click();
+  await expect.poll(() => tall.count()).toBeGreaterThan(half);
+
+  // What is being recorded has a length of its own, and the words say the same.
+  await say("recording", 15);
+  await expect(band).toHaveClass(/now/);
+  await expect(menu).toContainText("Keeping the last 15 s");
+  expect(await tall.count()).toBeLessThan(half);
+
+  // A length no button offers is not written on the band while the sentence says it.
+  await say("recording", 600);
+  await expect(menu).toContainText("Keeping the last 10 min");
+  await expect(band).not.toContainText("min");
+
+  await say("off", null);
+  await expect(menu).toContainText("Turn recording on to keep clips");
+  await expect(tall).toHaveCount(0);
+});
+
 test("a long microphone name fits its select, and the list shows it whole", async ({ page }) => {
   const long = "Headset Microphone (Oculus Virtual Audio Device)";
   await mockTauri(
@@ -110,6 +142,7 @@ test("a long microphone name fits its select, and the list shows it whole", asyn
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Microphone" }).click();
   const select = page.getByRole("button", { name: `Microphone: ${long}` });
   await expect(select).toBeVisible();
   const cut = await select.locator(".current").evaluate((el) => el.scrollWidth > el.clientWidth + 1);

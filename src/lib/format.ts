@@ -105,10 +105,10 @@ export function onColor(hex: string): string {
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(v.slice(i, i + 2), 16) / 255);
   const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-  // Whichever of plum ink or white contrasts more with the accent.
-  const dark = (lum + 0.05) / (0.0072 + 0.05);
+  // Whichever of near-black or white contrasts more with the accent.
+  const dark = (lum + 0.05) / (0.006 + 0.05);
   const light = 1.05 / (lum + 0.05);
-  return dark >= light ? "#17111f" : "#ffffff";
+  return dark >= light ? "#121214" : "#ffffff";
 }
 
 const GAME_COLORS = ["#b79ca5", "#91aec9", "#aaa2c1", "#c3a78f", "#90b4a9", "#c2b996"];

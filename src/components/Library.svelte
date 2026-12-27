@@ -1,14 +1,16 @@
 <script lang="ts">
   import { listen } from "@tauri-apps/api/event";
-  import { onDestroy, untrack, type Component } from "svelte";
+  import { onDestroy, tick, untrack, type Component } from "svelte";
   import { api, type Item, type PendingSave } from "../lib/api";
   import { day, size } from "../lib/format";
   import { inList, store, type Filter } from "../lib/store.svelte";
   import { recycle, undo } from "../lib/undo";
+  import { fade } from "../lib/motion";
   import { tip } from "../lib/tooltip";
   import ClipTile from "./ClipTile.svelte";
   import PendingTile from "./PendingTile.svelte";
   import LiveTile from "./LiveTile.svelte";
+  import Band, { kept } from "./Band.svelte";
   import Icon from "./Icon.svelte";
   import Mark from "./Mark.svelte";
   import { chooseAndImport } from "../lib/importing";
@@ -40,6 +42,23 @@
     anchor = null;
     viewing = null;
     if (body) body.scrollTop = 0;
+    // Another list fades in where the old one was; the tiles they share stay mounted.
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) body?.animate({ opacity: [0, 1] }, { duration: 180, easing: "ease-out" });
+  });
+
+  /** Words stand beside the icons for picked clips while all of them fit, which depends on the
+      window and the language; without them, pointing at an icon says what it does. */
+  let wordy = $state(true);
+  let line = $state<HTMLElement>();
+  let lineWidth = $state(0);
+  $effect(() => {
+    void lineWidth;
+    void picked;
+    void combining;
+    if (!line) return;
+    // Tried with the words first, and measured before anything is painted.
+    wordy = true;
+    tick().then(() => (wordy = [...(line?.querySelectorAll("h1, .meta") ?? [])].every((x) => x.scrollWidth <= x.clientWidth + 1)));
   });
 
   $effect(() => {
@@ -120,12 +139,12 @@
   // be thousands of tiles and pictures held in memory, most of them never looked at. Each
   // day is cut into blocks of a few rows; a block away from view is an empty box of the
   // height its tiles would have, so the scroll bar and position stay as they are.
-  const GAP_X = 18;
-  const GAP_Y = 26;
-  const MIN_TILE = 230;
+  const GAP_X = 14;
+  const GAP_Y = 16;
+  const MIN_TILE = 200;
   const ROWS = 3;
   /** Under a thumbnail: the gap, the title and the line below it. */
-  const TEXT = 52;
+  const TEXT = 45;
 
   let body = $state<HTMLElement>();
   let width = $state(0);
@@ -198,6 +217,9 @@
 
   const shots = $derived(visible.filter((i) => i.kind === "screenshot"));
 
+  /** No clip was ever saved: the band shows what one would hold. */
+  const nothingYet = $derived(!query && (filter === "clips" || (filter === "all" && store.items.length === 0)));
+  const held = $derived(kept(store.status, store.settings));
   const clipKey = $derived(store.settings?.hotkeys.clip.replace("+", " + ") ?? "Alt + C");
 
   const totalSize = $derived(visible.reduce((sum, i) => sum + i.size, 0));
@@ -337,46 +359,60 @@
 
 <svelte:window onkeydown={onKey} />
 
+{#snippet pickedAction(icon: string, label: string, run: (e: MouseEvent & { currentTarget: HTMLButtonElement }) => void, hint?: string)}
+  <button type="button" class="btn" class:danger={icon === "trash"} aria-label={label} use:tip={wordy ? hint : hint ? `${label} · ${hint}` : label} onclick={run}>
+    <Icon name={icon} size={16} />{#if wordy}{label}{/if}
+  </button>
+{/snippet}
+
+<!-- A montage being made: how far it is, and the way to stop it, whatever else the line shows. -->
+{#snippet montage(at: NonNullable<typeof combining>)}
+  <span class="meta" role="status" in:fade>{t("Combining {n} clips… {percent}%", { n: at.count, percent: Math.round(at.progress * 100) })}</span>
+  <button type="button" class="btn ghost" in:fade onclick={() => api.cancelExport(at.ticket)}>{t("Cancel")}</button>
+{/snippet}
+
 <section class="library">
-  <header class:selecting>
+  <header class="topline" data-tauri-drag-region>
     {#if selecting}
-      <h1>{selected.length ? t("{n} selected", { n: selected.length }) : t("Select clips")}</h1>
-      <span class="meta">{selected.length ? size(pickedSize) : t("Click to pick, Shift for a range")}</span>
-      <div class="tools">
-        <button type="button" class="btn ghost small" onclick={() => (selected = visible.map((i) => i.id))}>{t("Select all")}</button>
-        <button type="button" class="btn primary small" onclick={stopSelecting}>{t("Done")}</button>
-      </div>
-      {#if picked.length}
-        <div class="actions" role="toolbar" aria-label={t("Selected clips")}>
-          <button type="button" onclick={copyPicked}><Icon name="copy" size={16} />{t("Copy")}</button>
-          <button type="button" onclick={favoritePicked}><Icon name="star" size={16} />{t("Favorite")}</button>
-          <button type="button" aria-haspopup="dialog" onclick={(e) => (tagging = e.currentTarget.getBoundingClientRect())}>
-            <Icon name="tag" size={16} />{t("Tag")}
-          </button>
-          {#if combinable.length >= 2 && !combining}
-            <button type="button" use:tip={t("Join them into one clip, oldest first")} onclick={combinePicked}>
-              <Icon name="combine" size={16} />{t("Combine")}
-            </button>
-          {/if}
-          <button type="button" class="danger" onclick={deletePicked}><Icon name="trash" size={16} />{isWindows ? t("Recycle bin") : t("Trash")}</button>
-        </div>
-      {/if}
-    {:else}
-      <div class="summary">
-        <h1>{tag !== null ? `#${tag}` : game === null ? titles[filter] : gameLabel(game)}</h1>
-        {#if visible.length}
-          <span class="meta">{filter === "clips" ? t("{n} clips", { n: visible.length }) : t("{n} items", { n: visible.length })} · {size(totalSize)}</span>
+      <div class="line" data-tauri-drag-region in:fade bind:this={line} bind:clientWidth={lineWidth}>
+        <h1 class="mono" data-tauri-drag-region>{selected.length ? t("{n} selected", { n: selected.length }) : t("Select clips")}</h1>
+        {#if combining}
+          {@render montage(combining)}
+        {:else}
+          <span class="meta" class:sum={selected.length} data-tauri-drag-region>{selected.length ? size(pickedSize) : t("Click to pick, Shift for a range")}</span>
         {/if}
+        <span class="grow" data-tauri-drag-region></span>
+        {#if picked.length}
+          <div class="actions" class:wordy role="toolbar" aria-label={t("Selected clips")} in:fade>
+            {@render pickedAction("copy", t("Copy"), copyPicked)}
+            {@render pickedAction("star", picked.every((i) => i.favorite) ? t("Remove favorite") : t("Favorite"), favoritePicked)}
+            {@render pickedAction("tag", t("Tag"), (e) => (tagging = e.currentTarget.getBoundingClientRect()))}
+            {#if combinable.length >= 2 && !combining}
+              {@render pickedAction("combine", t("Combine"), combinePicked, t("Join them into one clip, oldest first"))}
+            {/if}
+            {@render pickedAction("trash", t("Delete"), deletePicked, isWindows ? t("Move to recycle bin") : t("Move to trash"))}
+          </div>
+        {/if}
+        <button type="button" class="btn ghost" onclick={() => (selected = visible.map((i) => i.id))}>{t("Select all")}</button>
+        <button type="button" class="btn primary" onclick={stopSelecting}>{t("Done")}</button>
       </div>
-      <div class="tools">
-        <div class="search">
-          <label class="field">
+    {:else}
+      <div class="line" data-tauri-drag-region in:fade>
+        <h1 data-tauri-drag-region>{tag !== null ? `#${tag}` : game === null ? titles[filter] : gameLabel(game)}</h1>
+        {#if combining}
+          {@render montage(combining)}
+        {:else if visible.length}
+          <span class="meta sum" data-tauri-drag-region>{filter === "clips" ? t("{n} clips", { n: visible.length }) : t("{n} items", { n: visible.length })} · {size(totalSize)}</span>
+        {/if}
+        <span class="grow" data-tauri-drag-region></span>
+        <div class="search field">
+          <label>
             <Icon name="search" size={16} />
             <input type="search" placeholder={t("Search clips")} aria-label={t("Search clips")} spellcheck="false" bind:value={query} bind:this={search} />
-            {#if !query}<kbd class="search-key mono" aria-hidden="true">{isMac ? "⌘F" : "Ctrl+F"}</kbd>{/if}
+            {#if !query}<span class="search-key" aria-hidden="true">{isMac ? "⌘F" : "Ctrl+F"}</span>{/if}
           </label>
           {#if query}
-            <button type="button" class="clear" aria-label={t("Clear search")} onclick={clearSearch}>
+            <button type="button" class="clear" aria-label={t("Clear search")} onclick={clearSearch} transition:fade>
               <Icon name="close" size={14} />
             </button>
           {/if}
@@ -391,41 +427,35 @@
           <Icon name="import" />
         </button>
         {#if store.items.length}
-          <button type="button" class="btn" disabled={!visible.length} use:tip={isMac ? t("Select") + " · ⌘E" : t("Select · Ctrl+E")} onclick={() => (selecting = true)}><Icon name="check" size={16} />{t("Select")}</button>
+          <button type="button" class="btn ghost" disabled={!visible.length} use:tip={isMac ? t("Select") + " · ⌘E" : t("Select · Ctrl+E")} onclick={() => (selecting = true)}>{t("Select")}</button>
         {/if}
       </div>
     {/if}
   </header>
-  {#if combining}
-    <div class="progress">
-      <span class="chip mono" role="status">{t("Combining {n} clips… {percent}%", { n: combining.count, percent: Math.round(combining.progress * 100) })}</span>
-      <button type="button" class="btn ghost small" onclick={() => combining && api.cancelExport(combining.ticket)}>{t("Cancel")}</button>
-    </div>
-  {/if}
 
   <div class="scroll body" bind:this={body} style:--cols={cols} style:--row="{rowHeight}px">
     {#if store.loaded && visible.length === 0 && waiting.length === 0 && !live}
       <div class="empty">
-        <span class="empty-mark"><Mark size={64} /></span>
+        {#if nothingYet}<Band {...held} label />{:else}<Mark size={34} color="var(--ghost)" />{/if}
         {#if query}
           <h2>{t("Nothing matches “{query}”", { query })}</h2>
           <p>{t("Try a game name or part of a title.")}</p>
-          <button type="button" class="btn small" onclick={clearSearch}>{t("Clear search")}</button>
+          <button type="button" class="btn" onclick={clearSearch}>{t("Clear search")}</button>
         {:else if filter === "screenshots" || filter === "sessions"}
           {@const screenshot = filter === "screenshots"}
           {@const key = screenshot ? store.settings?.hotkeys.screenshot : store.settings?.hotkeys.session}
           <h2>{t("Nothing here yet")}</h2>
           <p>{screenshot ? t("Take screenshot") : t("Start or stop session")} <kbd>{key || t("Not set")}</kbd></p>
-        {:else if filter === "clips" || (filter === "all" && store.items.length === 0)}
+        {:else if nothingYet}
           <h2>{t("No clips yet")}</h2>
           {#if store.status.state === "off"}
             <p>{t("Turn recording on to keep clips")}</p>
           {:else if !clipKey}
             <p>{t("Save clip")} <kbd>{t("Not set")}</kbd></p>
           {:else}
-            <p>{#each tParts("Play something and press {key} to keep the last {n} seconds.", { n: store.settings?.bufferSeconds ?? 30 }) as part}{#if part === "{key}"}<kbd>{clipKey}</kbd>{:else}{part}{/if}{/each}</p>
+            <p>{#each tParts("Play something and press {key} to keep the last {n} seconds.", { n: held.seconds }) as part}{#if part === "{key}"}<kbd>{clipKey}</kbd>{:else}{part}{/if}{/each}</p>
           {/if}
-          <button type="button" class="btn small" onclick={chooseAndImport}><Icon name="import" size={16} />{t("Import videos and pictures")}</button>
+          <button type="button" class="btn" onclick={chooseAndImport}><Icon name="import" size={16} />{t("Import videos and pictures")}</button>
         {:else}
           <h2>{t("Nothing here yet")}</h2>
           <p>
@@ -441,10 +471,7 @@
 
     {#each days as group (group.label)}
       <section class="group" aria-label={group.label}>
-        <div class="group-head">
-          <h2>{group.label}</h2>
-          <span class="ring mono">{group.count}</span>
-        </div>
+        <h2>{group.label}<span class="meta">{group.count}</span></h2>
         {#each group.blocks as block (block.key)}
           <!-- One element in view or not, so the observer keeps watching the same box. -->
           <div
@@ -489,172 +516,62 @@
 
 <style>
   .library {
-    position: relative;
     flex: 1;
     min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    min-height: 0;
   }
+  /* Begins after the rail's button, which stands at the rail's edge. */
   header {
+    --start: var(--lead-side);
+  }
+  .line {
+    flex: 1;
+    min-width: 0;
+    align-self: stretch;
     display: flex;
     align-items: center;
-    gap: 10px;
-    flex: none;
-    min-height: 66px;
-    padding: 2px 12px 12px;
-  }
-  .summary {
-    min-width: 0;
-    display: grid;
     gap: 4px;
   }
-  .summary h1 {
-    line-height: 1.15;
-  }
-  .summary .meta {
-    font-variant-numeric: tabular-nums;
-    color: var(--ghost);
-    font-size: 12.5px;
-  }
-  .selecting, .actions {
-    flex-wrap: wrap;
-  }
-  .selecting .tools {
-    flex: none;
-  }
-  .progress {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 12px;
-  }
-  .tools .icon-btn {
-    width: 38px;
-    height: 38px;
-    flex: none;
-  }
-  .tools .btn:not(.small) {
-    height: 38px;
-    padding: 0 16px;
-  }
-  .chip {
-    padding: 3px 10px;
-    border-radius: var(--r-control);
-    background: var(--surface);
-    font-size: 12px;
-    white-space: nowrap;
-  }
-  header > .meta {
-    color: var(--muted);
-  }
-  .tools {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
+  /* The quiet words give way first, the title only once they are gone. */
+  .line .meta {
+    flex-shrink: 99;
   }
   .actions {
     display: flex;
-    gap: 2px;
-    padding: 4px;
-    max-width: 100%;
-    border-radius: calc(var(--r-control) + 4px);
-    background: var(--overlay);
-    animation: appear 180ms var(--travel);
   }
-  @keyframes appear {
-    from {
-      opacity: 0;
-      transform: translateY(-4px);
-    }
+  .actions:not(.wordy) > .btn {
+    width: 32px;
+    padding: 0;
   }
-  @media (max-width: 1250px) {
-    .actions { width: 100%; }
+  .search {
+    flex: 0 1 220px;
+    min-width: 110px;
+    margin-right: 4px;
+    padding-right: 6px;
+    cursor: text;
   }
-  .actions button {
+  .search label {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 34px;
-    padding: 0 14px;
-    border: 0;
-    border-radius: var(--r-control);
-    background: transparent;
-    color: var(--ink);
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .actions button:hover {
-    background: var(--hover);
-  }
-  .actions .danger {
-    color: var(--red);
-  }
-  h1 {
-    margin: 0 6px 0 0;
-    font-size: 26px;
-    font-weight: 650;
-    letter-spacing: -0.035em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  @media (max-width: 1060px) {
-    .search-key { display: none; }
-    .search { max-width: 200px; }
-  }
-  .search {
-    cursor: text;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex: 0 1 auto;
-    width: clamp(180px, 26vw, 360px);
-    min-width: 160px;
-    height: 38px;
-    padding: 0 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-control);
-    background: var(--overlay);
-    color: var(--ghost);
-    transition: border-color 160ms ease;
-  }
-  .field {
-    display: flex;
-    align-items: center;
-    gap: 10px;
     flex: 1;
     min-width: 0;
     cursor: text;
   }
-  .search:focus-within {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-  .search input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    background: transparent;
-    outline: none;
-    color: var(--ink);
+  .search label > :global(svg) {
+    flex: none;
   }
   .search-key {
     flex: none;
-    padding: 2px 7px;
-    border-radius: 7px;
-    background: var(--surface);
-    color: var(--ghost);
-    font-size: 11px;
+    margin-right: 4px;
+    font-size: 12px;
     pointer-events: none;
+    transition: opacity 160ms ease;
   }
   .search:focus-within .search-key {
-    display: none;
-  }
-  .search input::placeholder {
-    color: var(--ghost);
+    opacity: 0;
   }
   .search input::-webkit-search-cancel-button {
     display: none;
@@ -664,30 +581,37 @@
     place-items: center;
     width: 24px;
     height: 24px;
-    margin-right: -6px;
+    margin: -3px 0;
+    padding: 0;
     border: 0;
-    border-radius: 50%;
+    border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--ghost);
+    color: var(--muted);
   }
   .clear:hover {
     background: var(--surface);
     color: var(--ink);
   }
+  @media (max-width: 1060px) {
+    .search-key,
+    .sum {
+      display: none;
+    }
+  }
   .body {
     flex: 1;
     min-height: 0;
-    padding: 0 12px 24px;
+    padding: 6px var(--edge) 28px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%);
+    gap: 22px;
+    mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 calc(100% - 28px), transparent 100%);
     animation: none;
   }
   .group {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 6px;
   }
   /* A few rows of a day. Away from view it is an empty box of the same height (see `days`);
      the gap between blocks is the gap between rows, so a day reads as one grid. */
@@ -696,77 +620,51 @@
     contain: layout style;
   }
   .block + .block {
-    margin-top: 14px;
+    margin-top: 10px;
   }
   .block:not(.shown) {
     contain: strict;
   }
-  .group-head {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    padding: 16px 0 2px;
-  }
-  .group-head::after {
-    content: "";
-    flex: 1;
-    margin-left: 5px;
-    height: 1px;
-    background: var(--line);
-  }
   .group h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
     margin: 0;
-    font-size: 16px;
+    font-size: 13px;
     font-weight: 600;
+    letter-spacing: 0;
   }
-  .ring {
-    color: var(--ghost);
-    font-size: 12px;
+  .group h2 .meta {
+    font-weight: 400;
   }
   /* The column count comes from the script, which sizes the empty boxes by it. */
   .grid {
     display: grid;
     grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
     grid-auto-rows: var(--row, auto);
-    gap: 26px 18px;
+    gap: 16px 14px;
   }
   .empty {
     margin: auto;
-    max-width: min(100%, 380px);
-    padding: 48px 0;
+    max-width: min(100%, 360px);
+    padding: 0 0 48px;
     text-align: center;
     display: flex;
     flex-direction: column;
     align-items: center;
   }
   .empty .btn {
-    margin-top: 18px;
-  }
-  .empty-mark {
-    width: 96px;
-    height: 96px;
-    border-radius: 32px;
-    background: var(--overlay);
-    display: grid;
-    place-items: center;
-    margin-bottom: 18px;
+    margin-top: 12px;
   }
   .empty h2 {
     overflow-wrap: anywhere;
-    margin: 0 0 6px;
-    font-size: 20px;
-    font-weight: 650;
+    margin: 18px 0 4px;
+    font-size: 15px;
+    font-weight: 600;
   }
   .empty p {
     margin: 0;
     color: var(--muted);
-  }
-  kbd {
-    font-family: var(--mono);
-    font-size: 12px;
-    padding: 2px 6px;
-    border-radius: 6px;
-    background: var(--surface);
-    color: var(--ink);
+    text-wrap: pretty;
   }
 </style>

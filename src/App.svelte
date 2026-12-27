@@ -9,6 +9,7 @@
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { importPaths } from "./lib/importing";
   import { t } from "./lib/i18n.svelte";
+  import { fade, rise } from "./lib/motion";
 
   // Heavy secondary screens are loaded on demand so startup parses only the shell and
   // library; once loaded, each stays cached in memory for instant switches.
@@ -58,16 +59,19 @@
   /** A screen of its own for one thing, the editor or a session being recorded: no sidebar, no dropping. */
   const focused = () => store.view.name === "editor" || store.view.name === "live";
 
+  /** The library and the settings have a rail; there the sheet leaves a strip of the desk free. */
+  const rail = $derived(!error && store.settings?.onboarded !== false && !focused());
+
   /** Key only on top-level screen (and clip id in editor) so filter/game/tag switches keep Library mounted. */
   const page = $derived(store.view.name === "editor" ? `editor:${store.view.id}` : store.view.name);
 </script>
 
-<div class="shell">
+<div class="shell" style:--side={store.compactSidebar ? "60px" : "220px"} style:--beside={rail ? 1 : 0}>
   <TitleBar />
 
   <div class="body">
     {#if error}
-      <p class="meta">{t("Replix could not start: {error}", { error })}</p>
+      <p class="meta broken">{t("Replix could not start: {error}", { error })}</p>
     {:else if store.settings && !store.settings.onboarded}
       {#if OnboardingView}<OnboardingView />{/if}
     {:else}
@@ -95,17 +99,16 @@
   <FfmpegSetup />
 
   {#if dropping}
-    <div class="drop" aria-hidden="true"><span>{t("Drop to add to your library")}</span></div>
+    <div class="drop" aria-hidden="true" transition:fade><span>{t("Drop to add to your library")}</span></div>
   {/if}
 
   {#if store.notice}
-    <div class="notice" role="status">
+    <div class="notice" role="status" transition:rise>
       <span class="notice-text"><strong>{store.notice.title}</strong><span>{store.notice.detail}</span></span>
       {#each store.notice.actions as action (action.label)}
         <button
           type="button"
-          class="notice-action"
-          class:icon={action.icon}
+          class={action.icon ? "icon-btn" : "btn"}
           title={action.icon ? action.label : undefined}
           aria-label={action.icon ? action.label : undefined}
           onclick={() => {
@@ -123,106 +126,104 @@
 <style>
   .drop {
     position: absolute;
-    inset: 12px;
+    inset: 8px;
     z-index: 60;
     display: grid;
     place-items: center;
     border: 2px dashed var(--accent);
-    border-radius: 28px;
-    background: rgb(10 10 9 / 0.6);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--canvas) 80%, transparent);
     pointer-events: none;
-    font-size: 18px;
-    font-weight: 800;
+    font-size: 15px;
+    font-weight: 600;
   }
+  /* The desk. Folding the rail slides the sheet's edge; what lines up with it comes along at the
+     same pace. */
   .shell {
     position: relative;
+    isolation: isolate;
+    background: var(--desk);
     height: 100%;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    transition: --side 240ms var(--travel), --beside 240ms var(--travel);
+  }
+  /* The sheet, behind whatever page is open. Without a rail it slides over the whole desk. */
+  .shell::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 calc(var(--side) * var(--beside));
+    z-index: -1;
+    border-radius: calc(var(--radius) * var(--beside)) 0 0 0;
+    background: var(--canvas);
   }
   .body {
-    position: relative;
     flex: 1;
     min-height: 0;
     display: flex;
-    gap: 24px;
-    padding: 4px 12px 12px;
+  }
+  .broken {
+    margin: auto;
+    padding: var(--edge);
   }
   main {
     flex: 1;
     min-width: 0;
     min-height: 0;
     display: flex;
-    padding-top: 8px;
   }
   .page {
     flex: 1;
     min-width: 0;
     min-height: 0;
     display: flex;
-    animation: page 220ms var(--travel);
+    animation: page 200ms var(--travel);
   }
   @keyframes page {
     from {
       opacity: 0;
-      transform: translateY(4px);
     }
   }
   .notice {
     position: absolute;
-    left: 50%;
-    bottom: 20px;
+    left: 0;
+    right: 0;
+    bottom: 16px;
     z-index: 60;
-    transform: translateX(-50%);
+    width: fit-content;
+    max-width: min(560px, calc(100% - 32px));
+    margin-inline: auto;
     display: flex;
     align-items: center;
-    gap: 16px;
-    max-width: min(560px, calc(100% - 48px));
-    padding: 12px 12px 12px 18px;
-    border-radius: 22px;
+    gap: 4px;
+    padding: 8px 8px 8px 14px;
+    border-radius: var(--radius);
     background: var(--raised);
-    animation: up 240ms var(--travel);
-  }
-  @keyframes up {
-    from {
-      opacity: 0;
-      transform: translate(-50%, 8px);
-    }
+    box-shadow: var(--float);
   }
   .notice-text {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    font-size: 13px;
+    margin-right: 10px;
+  }
+  .notice-text strong {
+    font-weight: 600;
   }
   .notice-text span {
+    font-size: 12px;
     color: var(--muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .notice-action {
-    height: 40px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
+  .notice :global(.btn) {
     color: var(--accent);
     font-weight: 600;
-    white-space: nowrap;
   }
-  .notice-action.icon {
-    width: 40px;
-    padding: 0;
-    display: grid;
-    place-items: center;
-  }
-  /* Icons sit close together, as one small group. */
-  .notice-action.icon + .notice-action.icon {
-    margin-left: -12px;
-  }
-  .notice-action:hover {
-    background: var(--surface);
+  .notice :global(.btn:hover),
+  .notice :global(.icon-btn:hover) {
+    background: var(--menu-point);
   }
 </style>

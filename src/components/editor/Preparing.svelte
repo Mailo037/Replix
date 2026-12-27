@@ -3,6 +3,7 @@
   import type { Preparing } from "../../lib/api";
   import { duration } from "../../lib/format";
   import { t } from "../../lib/i18n.svelte";
+  import { fade } from "../../lib/motion";
 
   /**
    * Shown while a clip is made ready for the editor: what is being done, how far it is and
@@ -57,7 +58,7 @@
 </script>
 
 {#if shown}
-  <div class="preparing" role="status" aria-live="polite">
+  <div class="preparing" role="status" aria-live="polite" in:fade>
     <h2>{t("Getting the clip ready")}</h2>
     <p class="step">{label}</p>
     <div
@@ -86,37 +87,33 @@
 <style>
   .preparing {
     margin: auto;
-    width: min(380px, 100%);
-    padding: 22px 24px;
-    border-radius: 24px;
-    background: var(--overlay);
+    width: min(320px, 100%);
+    padding-bottom: 48px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    animation: rise 240ms var(--travel) both;
+    gap: 4px;
   }
   h2 {
     margin: 0;
     font-size: 15px;
+    font-weight: 600;
   }
   .step {
     margin: 0;
-    font-size: 13px;
-    font-weight: 600;
     color: var(--muted);
   }
   .bar {
     position: relative;
-    height: 6px;
-    margin: 6px 0 2px;
-    border-radius: 3px;
-    background: var(--black);
+    height: 4px;
+    margin: 10px 0 6px;
+    border-radius: var(--radius-sm);
+    background: var(--hover);
     overflow: hidden;
   }
   .fill {
     position: absolute;
     inset: 0 auto 0 0;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     background: var(--accent);
     transition: width 480ms linear;
   }
@@ -126,17 +123,13 @@
     top: 0;
     bottom: 0;
     width: 30%;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     background: var(--accent);
     animation: slide 1.4s ease-in-out infinite;
   }
-  .numbers {
-    margin: 0;
-    font-size: 12px;
-  }
+  .numbers,
   .hint {
-    margin: 4px 0 0;
-    font-size: 12px;
+    margin: 0;
   }
   @keyframes slide {
     from {
@@ -144,12 +137,6 @@
     }
     to {
       left: 100%;
-    }
-  }
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
     }
   }
 </style>

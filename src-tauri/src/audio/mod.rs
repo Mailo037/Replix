@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use anyhow::Context;
 use nnnoiseless::DenoiseState;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -286,6 +287,22 @@ fn spawn_capture(source: Source, ring: Arc<Ring>, stop: Arc<AtomicBool>) -> Join
         .expect("thread")
 }
 
+/// The most one pipe gets before the next one's turn: 20 ms of sound.
+const TURN: usize = RATE / 50 * CHANNELS * 4;
+
+/// Hands `len` bytes to each of `pipes` pipes, a little to each in turn. FFmpeg stops
+/// reading an input that is well ahead of the others. After a stutter of the PC (or while
+/// FFmpeg is still starting) a lot is due at once: written to one pipe in one go, FFmpeg
+/// would wait for the next pipe while Replix still waited on this one, for ever.
+fn in_turns(pipes: usize, len: usize, mut write: impl FnMut(usize, std::ops::Range<usize>) -> anyhow::Result<()>) -> anyhow::Result<()> {
+    for from in (0..len).step_by(TURN) {
+        for pipe in 0..pipes {
+            write(pipe, from..len.min(from + TURN))?;
+        }
+    }
+    Ok(())
+}
+
 /// Feeds all audio pipes from a single real-time pacer thread: 50 wake-ups a second
 /// instead of one thread per slot, sharing a zeroed silence buffer for quiet slots.
 fn spawn_pacer(pipes: Vec<(PipeServer, Arc<Ring>)>, stop: Arc<AtomicBool>) -> JoinHandle<()> {
@@ -310,7 +327,8 @@ fn spawn_pacer(pipes: Vec<(PipeServer, Arc<Ring>)>, stop: Arc<AtomicBool>) -> Jo
             }
             let start = Instant::now();
             let mut sent: u64 = 0;
-            let mut bytes: Vec<u8> = Vec::with_capacity(RATE * CHANNELS * 4 / 25);
+            // Per pipe: what is due now, and whether there is any sound in it.
+            let mut due_now: Vec<(bool, Vec<u8>)> = pipes.iter().map(|_| (false, Vec::new())).collect();
             let mut silence: Vec<u8> = vec![0u8; RATE * CHANNELS * 4 / 25];
             while !stop.load(Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_millis(20));
@@ -323,18 +341,19 @@ fn spawn_pacer(pipes: Vec<(PipeServer, Arc<Ring>)>, stop: Arc<AtomicBool>) -> Jo
                 if silence.len() < byte_len {
                     silence.resize(byte_len, 0);
                 }
-                for (pipe, ring) in &pipes {
-                    let payload = if ring.take_bytes(samples, &mut bytes) {
-                        bytes.as_slice()
-                    } else {
-                        &silence[..byte_len]
-                    };
-                    if let Err(e) = pipe.write_all(payload) {
-                        if !stop.load(Ordering::Relaxed) {
-                            log::warn!("audio pipe {} stopped: {e:#}", pipe.path);
-                        }
-                        return;
+                for ((_, ring), (sound, bytes)) in pipes.iter().zip(&mut due_now) {
+                    *sound = ring.take_bytes(samples, bytes);
+                }
+                let written = in_turns(pipes.len(), byte_len, |i, part| {
+                    let (sound, bytes) = &due_now[i];
+                    let payload = if *sound { &bytes[part] } else { &silence[part] };
+                    pipes[i].0.write_all(payload).with_context(|| pipes[i].0.path.clone())
+                });
+                if let Err(e) = written {
+                    if !stop.load(Ordering::Relaxed) {
+                        log::warn!("audio pipe stopped: {e:#}");
                     }
+                    return;
                 }
                 sent = due;
             }
@@ -652,6 +671,22 @@ mod tests {
         assert!(!slot.reconnect(|_, _, _| panic!("retried too soon")));
         slot.release();
         assert!(!slot.reconnect(|_, _, _| panic!("reopened a released slot")));
+    }
+
+    /// However much is due, no pipe gets ahead of another by more than one turn.
+    #[test]
+    fn pipes_are_fed_in_turns() {
+        let len = TURN * 3 + 8;
+        let mut got = [0usize; 3];
+        in_turns(3, len, |pipe, part| {
+            assert_eq!(part.start, got[pipe], "nothing skipped or repeated");
+            got[pipe] = part.end;
+            assert!(got.iter().max().unwrap() - got.iter().min().unwrap() <= TURN);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(got, [len; 3]);
+        assert!(in_turns(3, len, |_, _| anyhow::bail!("closed")).is_err());
     }
 
     #[test]

@@ -18,29 +18,38 @@
   .switch {
     position: relative;
     flex: none;
-    width: 40px;
-    height: 24px;
+    width: 34px;
+    height: 20px;
     padding: 0;
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--radius);
     background: var(--hover);
     transition: background-color 220ms ease;
+  }
+  /* The target is taller than what is drawn, so it is easy to hit. */
+  .switch::before {
+    content: "";
+    position: absolute;
+    inset: -6px -4px;
   }
   .switch span {
     position: absolute;
     top: 3px;
     left: 3px;
-    width: 18px;
-    height: 18px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
-    background: var(--muted);
-    transition: left 220ms var(--travel), background-color 220ms ease;
+    background: var(--ghost);
+    transition: transform 220ms var(--travel), background-color 220ms ease;
+  }
+  .switch:hover span {
+    background: var(--ink);
   }
   .switch.on {
     background: var(--accent);
   }
   .switch.on span {
-    left: 19px;
+    transform: translateX(14px);
     background: var(--on-accent);
   }
 </style>

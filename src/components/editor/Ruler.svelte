@@ -61,7 +61,7 @@
     position: absolute;
     top: 2px;
     left: 4px;
-    font-size: 10.5px;
+    font-size: 11px;
     color: var(--ghost);
     white-space: nowrap;
   }
@@ -76,9 +76,9 @@
     display: grid;
     place-items: center;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--lavender);
+    color: var(--mark);
   }
   .marker:hover,
   .marker:focus-visible {
@@ -94,7 +94,7 @@
     max-width: 140px;
     padding: 0 6px 0 4px;
     margin-left: -8px;
-    background: var(--black);
+    background: var(--canvas);
   }
   .marker.named:hover,
   .marker.named:focus-visible {
@@ -107,6 +107,6 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 500;
   }
 </style>

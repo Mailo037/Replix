@@ -495,6 +495,7 @@ impl Worker {
             } else {
                 p.refresh_segments();
                 if p.stalled() {
+                    log::warn!("no new pictures after {} segments; FFmpeg said: {}", p.segments.len(), p.last_error());
                     failed = Some(tr("The capture stopped delivering pictures."));
                 }
             }
@@ -532,15 +533,20 @@ impl Worker {
         }
         if let Some(error) = failed {
             log::warn!("capture stopped: {error}");
+            let mut early = false;
             if let Some(mut p) = self.pipeline.take() {
+                let ran = p.started.elapsed();
+                early = ran < health::EARLY;
                 p.stop();
                 Self::finish_saves(&self.app, &self.settings, &mut p);
-                if self.health.failed(p.encoder.id, p.started.elapsed(), p.target.exists()) {
+                if self.health.failed(p.encoder.id, ran, p.target.exists()) {
                     log::warn!("{} keeps failing at start; trying another encoder", p.encoder.id);
                 }
             }
             // The remembered encoder may no longer work, e.g. after a driver change Windows hid.
-            if self.encoders_cached {
+            // One that ran a while does work; testing them all again would only keep the
+            // recording waiting.
+            if early && self.encoders_cached {
                 self.encoders_cached = false;
                 let _ = std::fs::remove_file(self.encoder_cache());
                 self.encoders.lock().clear();
@@ -611,6 +617,8 @@ impl Worker {
 
     fn save_clip(&mut self) {
         let Some(p) = self.pipeline.as_mut() else {
+            // Someone wants to clip now, so a capture waiting to be tried again is tried now.
+            self.retry_at = None;
             crate::toast(&self.app, &tr("Nothing to save"), &tr("Replix is not recording right now."));
             sound::play(&self.app, Chime::Refused);
             return;

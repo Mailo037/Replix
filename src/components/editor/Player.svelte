@@ -3,6 +3,7 @@
   import { fileUrl } from "../../lib/api";
   import type { EditorSession } from "../../lib/editor/session.svelte";
   import { t } from "../../lib/i18n.svelte";
+  import { fade } from "../../lib/motion";
   import { store } from "../../lib/store.svelte";
   import { tip } from "../../lib/tooltip";
   import Icon from "../Icon.svelte";
@@ -70,6 +71,7 @@
     class:fullscreen
     class:idle={fullscreen && idle && ed.playing}
     bind:this={viewer}
+    style:--ratio={data.width && data.height ? data.width / data.height : 16 / 9}
     onpointermove={fullscreen ? wake : undefined}
     onpointerdown={fullscreen ? wake : undefined}
   >
@@ -78,7 +80,7 @@
         <Icon name="expand" size={16} />
       </button>
     {/if}
-    <div class="preview" bind:this={preview} style:--ratio={data.width && data.height ? data.width / data.height : 16 / 9}>
+    <div class="preview" bind:this={preview}>
       <!-- svelte-ignore a11y_media_has_caption -->
       <video
         bind:this={ed.video}
@@ -107,7 +109,7 @@
         <TextLayer {ed} />
       {/if}
       {#if !ed.playing}
-        <button type="button" class="play" aria-label={t("Play")} use:tip={t("Play · Space")} onclick={() => ed.play()}><Icon name="play" size={20} /></button>
+        <button type="button" class="play" transition:fade aria-label={t("Play")} use:tip={t("Play · Space")} onclick={() => ed.play()}><Icon name="play" size={20} /></button>
       {/if}
     </div>
     {#if fullscreen}
@@ -120,12 +122,14 @@
   .viewer {
     flex: 1;
     min-height: 120px;
+    margin: 0 var(--edge) 12px;
     container-type: size;
     position: relative;
     display: grid;
     place-items: center;
   }
   .viewer.fullscreen {
+    margin: 0;
     background: #000;
   }
   .viewer.fullscreen .preview {
@@ -145,19 +149,24 @@
   }
   .fs-toggle {
     position: absolute;
-    top: 10px;
-    right: 10px;
+    /* In the picture's own corner, however wide the room around it is. */
+    top: calc((100cqh - min(100cqh, 100cqw / var(--ratio))) / 2 + 8px);
+    right: calc((100cqw - min(100cqw, 100cqh * var(--ratio))) / 2 + 8px);
     z-index: 5;
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
     display: grid;
     place-items: center;
     border: 0;
-    border-radius: 12px;
-    background: rgb(0 0 0 / 0.55);
+    border-radius: var(--radius);
+    background: rgb(0 0 0 / 0.6);
     color: #fff;
     opacity: 0;
-    transition: opacity 160ms ease;
+    transition: opacity 160ms ease, background-color 160ms ease;
+  }
+  .fs-toggle:hover {
+    background: rgb(0 0 0 / 0.85);
   }
   .viewer:hover .fs-toggle,
   .fs-toggle:focus-visible {
@@ -167,7 +176,7 @@
     position: relative;
     width: min(100cqw, 100cqh * var(--ratio));
     aspect-ratio: var(--ratio);
-    border-radius: 20px;
+    border-radius: var(--radius);
     overflow: hidden;
     background: var(--black);
   }

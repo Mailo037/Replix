@@ -88,7 +88,7 @@
         onmouseenter={pause}
         onmouseleave={resume}
       >
-        <span class="tile"><Mark size={15} /></span>
+        <Mark size={18} />
         <span class="text">
           <span class="title">{title}</span>
           <span class="detail">{detail}</span>
@@ -120,13 +120,11 @@
     align-items: center;
     gap: 12px;
     width: calc(100% - 12px);
-    padding: 10px 14px 10px 10px;
+    padding: 11px 12px 11px 14px;
     border: 0;
-    border-radius: 24px;
+    border-radius: var(--radius);
     background: var(--raised);
     color: var(--ink);
-    font-family: var(--sans);
-    font-size: 13px;
     text-align: left;
     cursor: pointer;
     animation: in 280ms cubic-bezier(0.22, 0.61, 0.36, 1);
@@ -164,15 +162,6 @@
     to {
       stroke-dashoffset: 100;
     }
-  }
-  .tile {
-    width: 40px;
-    height: 40px;
-    flex: none;
-    border-radius: 16px;
-    background: var(--black);
-    display: grid;
-    place-items: center;
   }
   .text {
     flex: 1;

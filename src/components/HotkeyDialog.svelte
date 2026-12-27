@@ -171,10 +171,7 @@
   onclick={(e) => e.target === dialog && onclose()}
 >
   <div class="box">
-    <div class="head">
-      <span class="meta">{t("Hotkey for")}</span>
-      <h2>{label}</h2>
-    </div>
+    <h2>{label}</h2>
 
     <div class="stage" class:live={held.length > 0} aria-live="polite">
       {#if keys.length}
@@ -191,28 +188,35 @@
     <p class="status {hint ? 'warn' : status.tone}">{hint ?? status.text}</p>
 
     <div class="foot">
-      <button type="button" class="btn ghost small" onclick={() => onsave("")} disabled={!current}>{t("Turn off")}</button>
+      <button type="button" class="btn ghost off" onclick={() => onsave("")} disabled={!current}>{t("Turn off")}</button>
       <span class="spacer"></span>
-      <button type="button" class="btn ghost small" onclick={onclose}>{t("Cancel")}</button>
-      <button type="button" class="btn small primary" disabled={!canSave} onclick={() => onsave(combo)}>{t("Save")}</button>
+      <button type="button" class="btn ghost" onclick={onclose}>{t("Cancel")}</button>
+      <button type="button" class="btn primary" disabled={!canSave} onclick={() => onsave(combo)}>{t("Save")}</button>
     </div>
   </div>
 </dialog>
 
 <style>
   .hotkey-dialog {
+    width: min(400px, calc(100vw - 32px));
     padding: 0;
     border: 0;
-    border-radius: var(--r-panel);
+    border-radius: var(--radius);
     background: var(--raised);
     color: var(--ink);
-    box-shadow:
-      0 0 0 1px rgb(255 255 255 / 0.05),
-      0 24px 60px rgb(0 0 0 / 0.55);
-    width: min(440px, calc(100vw - 32px));
+    box-shadow: var(--float);
+    opacity: 1;
+    transition: opacity 160ms ease;
   }
   .hotkey-dialog::backdrop {
-    background: rgb(0 0 0 / 0.55);
+    background: rgb(0 0 0 / 0.6);
+    transition: opacity 160ms ease;
+  }
+  @starting-style {
+    .hotkey-dialog,
+    .hotkey-dialog::backdrop {
+      opacity: 0;
+    }
   }
   .hotkey-dialog:focus {
     outline: none;
@@ -220,12 +224,13 @@
   .box {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 22px;
+    gap: 12px;
+    padding: 16px;
   }
-  .head h2 {
+  h2 {
     margin: 0;
-    font-size: 18px;
+    font-size: 15px;
+    font-weight: 600;
   }
   .stage {
     display: flex;
@@ -233,55 +238,52 @@
     justify-content: center;
     flex-wrap: wrap;
     gap: 8px;
-    min-height: 92px;
+    min-height: 88px;
     padding: 16px;
-    border-radius: var(--r-row);
+    border-radius: var(--radius-sm);
     background: var(--canvas);
-    box-shadow: inset 0 0 0 2px transparent;
-    transition: box-shadow 140ms ease;
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    transition: outline-color 140ms ease;
   }
   .stage.live {
-    box-shadow: inset 0 0 0 2px var(--accent);
+    outline-color: var(--accent);
   }
   kbd {
-    min-width: 44px;
-    padding: 9px 14px;
-    border-radius: 12px;
-    background: linear-gradient(var(--hover), var(--surface));
-    box-shadow:
-      inset 0 -3px 0 rgb(0 0 0 / 0.35),
-      0 0 0 1px var(--line);
-    font-family: var(--mono);
+    min-width: 40px;
+    height: 40px;
+    padding: 0 12px;
+    background: var(--hover);
     font-size: 15px;
-    font-weight: 500;
-    text-align: center;
   }
   kbd.ghost {
     opacity: 0.4;
   }
   .plus {
     color: var(--ghost);
-    font-family: var(--mono);
   }
   .status {
     margin: 0;
-    min-height: 2.9em;
-    padding: 0 2px;
+    min-height: 2.8em;
     color: var(--muted);
   }
-  .status.good {
-    color: var(--accent);
-  }
+  .status.good,
   .status.warn {
-    color: #ffc56b;
+    color: var(--ink);
   }
   .status.bad {
-    color: var(--red);
+    color: var(--danger);
   }
   .foot {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
+  }
+  .off {
+    margin-left: -10px;
+  }
+  .foot .btn:not(.primary):hover {
+    background: var(--menu-point);
   }
   .spacer {
     flex: 1;

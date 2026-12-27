@@ -4,6 +4,7 @@
   import type { EditorSession } from "../../lib/editor/session.svelte";
   import { position } from "../../lib/format";
   import { t } from "../../lib/i18n.svelte";
+  import { pop } from "../../lib/motion";
   import { tip } from "../../lib/tooltip";
   import Icon from "../Icon.svelte";
 
@@ -15,10 +16,10 @@
 
 {#if marker}
   {@const m = marker}
-  <div class="marker-menu" role="dialog" aria-label={t("Marker at {time}", { time: position(m.at) })} style:left="{x}px" style:top="{y}px" use:outside={onclose}>
+  <div class="marker-menu menu" role="dialog" aria-label={t("Marker at {time}", { time: position(m.at) })} style:left="{x}px" style:top="{y}px" use:outside={onclose} transition:pop>
     <!-- svelte-ignore a11y_autofocus -->
     <input
-      class="marker-input"
+      class="marker-input field"
       aria-label={t("Marker name")}
       placeholder={t("Name this moment")}
       maxlength="80"
@@ -44,7 +45,7 @@
     </div>
     <button
       type="button"
-      class="marker-remove"
+      class="menu-row danger"
       onclick={() => {
         ed.removeMarker(at);
         onclose();
@@ -59,70 +60,31 @@
   .marker-menu {
     position: fixed;
     z-index: 50;
-    width: 260px;
-    padding: 8px;
-    border-radius: 20px;
-    background: var(--raised);
-    box-shadow:
-      0 0 0 1px rgb(255 255 255 / 0.04),
-      0 14px 36px rgb(0 0 0 / 0.5);
+    width: 252px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-  }
-  .marker-input {
-    height: 34px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 14px;
-    background: var(--black);
-    color: var(--ink);
-    font: inherit;
-    font-weight: 600;
-  }
-  .marker-input:focus-visible {
-    outline: 2px solid var(--lavender);
-    outline-offset: -2px;
+    gap: 4px;
   }
   .marker-icons {
     display: grid;
     grid-template-columns: repeat(9, 1fr);
-    gap: 2px;
   }
   .marker-icons button {
-    height: 28px;
+    height: 26px;
     padding: 0;
     display: grid;
     place-items: center;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--muted);
+    color: var(--ghost);
+    transition: background-color 160ms ease, color 160ms ease;
   }
   .marker-icons button:hover {
-    background: var(--hover);
     color: var(--ink);
   }
   .marker-icons button[aria-checked="true"] {
-    background: var(--surface);
-    color: var(--lavender);
-  }
-  .marker-remove {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 34px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 14px;
-    background: transparent;
-    color: var(--red);
-    font-weight: 600;
-    text-align: left;
-  }
-  .marker-remove:hover,
-  .marker-remove:focus-visible {
-    background: var(--menu-point);
-    outline: none;
+    background: var(--chosen);
+    color: var(--mark);
   }
 </style>

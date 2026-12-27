@@ -1,6 +1,6 @@
 <script lang="ts">
   import { fileUrl, type PendingSave } from "../lib/api";
-  import { duration, gameColor, time } from "../lib/format";
+  import { duration, time } from "../lib/format";
   import { store } from "../lib/store.svelte";
   import { t } from "../lib/i18n.svelte";
 
@@ -19,14 +19,12 @@
       <img src={previewUrl} alt="" class="real" class:loaded decoding="async" onload={() => (loaded = true)} />
     {/if}
     <span class="shade pending-loop" aria-hidden="true"></span>
-    <span class="label top saving"><span class="dot pending-loop" aria-hidden="true"></span>{t("Saving…")}</span>
-    <span class="label bottom">{duration(save.duration)}</span>
   </span>
   <span class="text">
-    <span class="title">{save.title}</span>
+    <span class="first"><span class="title">{save.title}</span><span class="length mono">{duration(save.duration)}</span></span>
     <span class="meta">
-      {#if save.game}<span class="swatch" style:background={gameColor(save.game)} aria-hidden="true"></span>{/if}
-      {save.game && !save.title.includes(save.game) ? `${gameLabel(save.game)} · ` : ""}{time(save.created)}
+      <span class="saving"><span class="dot pending-loop" aria-hidden="true"></span>{t("Saving…")}</span><span class="point">·</span>
+      <span class="when">{save.game && !save.title.includes(save.game) ? `${gameLabel(save.game)} · ` : ""}{time(save.created)}</span>
     </span>
   </span>
 </div>
@@ -35,16 +33,16 @@
   .tile {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 7px;
     cursor: progress;
   }
   .thumb {
     position: relative;
     display: block;
     aspect-ratio: 16 / 9;
-    border-radius: var(--r-thumb);
+    border-radius: var(--radius);
     overflow: hidden;
-    background: var(--black);
+    background: var(--overlay);
   }
   .real {
     position: absolute;
@@ -76,29 +74,54 @@
       background-position: -150% 0, 0 0;
     }
   }
-  .label {
-    position: absolute;
-    padding: 3px 9px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--canvas) 82%, transparent);
-    color: var(--ink);
+  .text {
+    display: flex;
+    flex-direction: column;
+    padding: 0 2px;
+    min-width: 0;
   }
-  .label.top {
-    left: 10px;
-    top: 10px;
-  }
-  .label.bottom {
-    right: 10px;
-    bottom: 10px;
-  }
+  .first,
+  .meta,
   .saving {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .first {
+    align-items: baseline;
+    height: 20px;
+    line-height: 20px;
+  }
+  .meta {
+    height: 17px;
+  }
+  .title,
+  .when {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .title {
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .length {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .saving {
+    flex: none;
+    color: var(--ink);
+  }
+  .point {
+    margin: 0 -2.5px;
   }
   .dot {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: var(--accent);
     animation: pulse 1.2s ease-in-out infinite;
@@ -107,33 +130,6 @@
     50% {
       opacity: 0.35;
     }
-  }
-  .text {
-    display: flex;
-    flex-direction: column;
-    padding: 0 4px;
-    min-width: 0;
-  }
-  .title {
-    font-size: 14px;
-    font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted);
-  }
-  .meta {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    margin-top: 2px;
-    font-size: 12.5px;
-  }
-  .swatch {
-    width: 8px;
-    height: 8px;
-    flex: none;
-    border-radius: 3px;
   }
   @media (prefers-reduced-motion: reduce) {
     .shade,

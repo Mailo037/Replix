@@ -5,15 +5,27 @@
   import { lengthLabel } from "../lib/format";
   import { store } from "../lib/store.svelte";
   import { ticker } from "../lib/ticker.svelte";
-  import { pop } from "../lib/motion";
+  import { pop, swap } from "../lib/motion";
+  import { tip } from "../lib/tooltip";
+  import Band, { kept } from "./Band.svelte";
   import Icon from "./Icon.svelte";
+  import Mark from "./Mark.svelte";
   import Segmented from "./Segmented.svelte";
   import Switch from "./Switch.svelte";
   import { t } from "../lib/i18n.svelte";
 
-  // Recording state as a small pill in the title bar; the menu holds the quick controls. What to
-  // record is a short list of three; screens and apps show their choices in a submenu beside it,
-  // screens with a picture of what each one shows, so they can be told apart.
+  // The recorder, at the left end of the top line: the mark, lit as it is recording or waiting,
+  // and in words what it does. The menu draws the mark out to what is being kept, and holds the
+  // quick controls. What to record is a short list of three; screens and apps show their
+  // choices in a submenu beside it, screens with a picture of what each one shows, so they can
+  // be told apart.
+  let {
+    small = false,
+  }: {
+    /** Only the sign: no rail below it, or a folded one. The words are in its tooltip then. */
+    small?: boolean;
+  } = $props();
+
   type Sub = "screen" | "app";
   let open = $state(false);
   /** The submenu shown beside the menu, if any. */
@@ -82,7 +94,7 @@
   }
 
   function onRowKey(which: Sub, e: KeyboardEvent) {
-    if (e.key !== "ArrowLeft") return;
+    if (e.key !== "ArrowRight") return;
     e.preventDefault();
     openSub(which, true);
   }
@@ -94,7 +106,7 @@
     else if (e.key === "ArrowUp") items[(at - 1 + items.length) % items.length]?.focus();
     else if (e.key === "Home") items[0]?.focus();
     else if (e.key === "End") items[items.length - 1]?.focus();
-    else if (e.key === "ArrowRight" || e.key === "Escape") closeSub();
+    else if (e.key === "ArrowLeft" || e.key === "Escape") closeSub();
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -105,7 +117,7 @@
     let anchor = row;
     const place = () => {
       if (!anchor) return;
-      const top = anchor.offsetTop - 8;
+      const top = anchor.offsetTop - 4;
       node.style.top = `${top}px`;
       const over = node.getBoundingClientRect().bottom - (innerHeight - 8);
       if (over > 0) node.style.top = `${top - over}px`;
@@ -135,15 +147,31 @@
     return () => clearInterval(timer);
   });
 
-  // The level bars and the session dot move a few times a second, like a real meter.
   /** Screens are recorded under the English name "Desktop" or "Desktop 2"; shown in the page's language. */
   const shown = (target: string) => target.replace(/^Desktop(?= |$)/, t("Desktop"));
 
-  const LEVELS = [0.4, 0.55, 0.7, 0.85, 1, 0.85, 0.7, 0.55];
-  const OFFSETS = [2, 6, 3, 1];
-  const beat = ticker(200, () => store.status.state === "recording" && !store.status.sessionSince);
+  // While it records, light runs from the play symbol back through the two bars: the moment
+  // that has just passed is being kept. Not in front, or with motion reduced, it stands lit.
+  const PASSING: [number, number, number][] = [
+    [0.35, 1, 1],
+    [1, 0.55, 1],
+    [0.55, 0.35, 1],
+  ];
+  const beat = ticker(700, () => store.status.state === "recording" && !store.status.sessionSince);
+  const lit = $derived.by<[number, number, number]>(() => {
+    if (store.status.sessionSince) return Math.floor(now / 1000) % 2 ? [1, 1, 0.45] : [1, 1, 1];
+    if (store.status.state === "recording") return beat.n && store.focused ? PASSING[beat.n % PASSING.length] : [1, 1, 1];
+    return [0.35, 0.35, 1];
+  });
+  const color = $derived(store.status.sessionSince ? "var(--live)" : store.status.state === "recording" ? "var(--accent)" : "var(--muted)");
+  /** Paused or failed, the mark makes room for another shape: a state is never told by colour alone. */
+  const sign = $derived(store.status.state === "error" ? "alert" : store.status.state === "off" ? "pause" : null);
 
   const settings = $derived(store.settings);
+  const held = $derived(kept(store.status, settings));
+  const lengths = [15, 30, 60, 120];
+  /** The band writes its length only where neither the sentence above it nor a button below does. */
+  const unsaid = $derived(!lengths.includes(held.seconds) && (store.status.state !== "recording" || !!store.status.sessionSince));
   const appLabel = $derived(settings?.appExe?.replace(/\.exe$/i, "") ?? t("the app"));
 
   const headline = $derived.by(() => {
@@ -180,10 +208,11 @@
         return t("Turn recording on to keep clips");
       case "waiting":
         return settings?.source === "app" ? t("Open {app} to start", { app: appLabel }) : t("Start a game to begin");
-      case "recording":
-        return s.target
-          ? t("Keeping the last {length} of {target}", { length: lengthLabel(s.clipSeconds ?? settings?.bufferSeconds ?? 30), target: shown(s.target) })
-          : t("Keeping the last {length} of the screen", { length: lengthLabel(s.clipSeconds ?? settings?.bufferSeconds ?? 30) });
+      case "recording": {
+        // The number and its unit stay on one line.
+        const length = lengthLabel(held.seconds).replace(/ /g, "\u00a0");
+        return s.target ? t("Keeping the last {length} of {target}", { length, target: shown(s.target) }) : t("Keeping the last {length} of the screen", { length });
+      }
       case "error":
         return s.error ?? t("Something went wrong");
     }
@@ -200,7 +229,21 @@
     update(patch);
   }
 
-  const chosenMonitor = $derived(monitors.find((m) => m.index === settings?.monitor));
+  /** On the button: the game, and under it what is done with it; without a game just the state. */
+  const says = $derived.by(() => {
+    const s = store.status;
+    if (s.target && s.sessionSince) return { what: shown(s.target), how: headline };
+    if (s.target && s.state === "recording") return { what: shown(s.target), how: t("Recording") };
+    return { what: headline, how: null };
+  });
+
+  /** Words too long for the button: pointing at it shows them all. */
+  let headlineEl = $state<HTMLElement>();
+  let cut = $state(false);
+  $effect(() => {
+    void says;
+    cut = !!headlineEl && (headlineEl.scrollWidth > headlineEl.clientWidth + 1 || headlineEl.scrollHeight > headlineEl.clientHeight + 1);
+  });
 
   function close() {
     clearTimeout(hovering);
@@ -217,111 +260,97 @@
 <div class="status-menu" bind:this={root}>
   <button
     type="button"
-    class="pill"
+    class="recorder"
     class:open
+    class:small
+    class:failed={store.status.state === "error"}
     aria-expanded={open}
     aria-label={t("Recording: {headline}", { headline })}
+    use:tip={(small || cut) && !open ? headline : null}
     onclick={() => (open ? close() : (open = true))}
   >
-    {#if store.status.state === "recording" && !store.status.sessionSince}
-      <span class="bars" aria-hidden="true"
-        >{#each OFFSETS as offset, i (i)}<i style:transform="scaleY({LEVELS[(beat.n + offset) % LEVELS.length]})"></i>{/each}</span
-      >
-    {:else}
-      <span
-        class="dot"
-        class:session={!!store.status.sessionSince}
-        class:dim={!!store.status.sessionSince && Math.floor(now / 1000) % 2 === 1}
-        class:error={store.status.state === "error"}
-      ></span>
-    {/if}
-    <span>{headline}</span>
-    <Icon name="chevronDown" size={14} />
+    <span class="sign">
+      {#key sign}<span transition:swap>{#if sign}<Icon name={sign} />{:else}<Mark size={14} {color} {lit} />{/if}</span>{/key}
+    </span>
+    <span class="says mono">
+      <span class="what" class:alone={!says.how} bind:this={headlineEl}>{says.what}</span>
+      {#if says.how}<span class="meta">{says.how}</span>{/if}
+    </span>
+    <span class="chevron"><Icon name="chevronDown" size={14} /></span>
   </button>
 
   {#if open && settings}
-    <div class="popover" role="dialog" aria-label={t("Recording")} transition:pop>
+    <div class="popover menu" role="dialog" aria-label={t("Recording")} transition:pop>
       <div class="pop-row">
-        <span class="pop-title">
-          <span>{t("Recording")}</span>
-          <span class="meta">{detail}</span>
-        </span>
+        <span class="detail mono" class:wrong={store.status.state === "error"}>{detail}</span>
         <Switch checked={settings.enabled} label={t("Recording")} onchange={(v) => update({ enabled: v })} />
       </div>
-      <div>
-        <div class="pop-label">{t("Clip length")}</div>
+      <div class="drawn"><Band {...held} label={unsaid} /></div>
+      <div class="pop-row length">
+        <span>{t("Clip length")}</span>
         <Segmented
           label={t("Clip length")}
-          track="var(--overlay)"
           value={settings.bufferSeconds}
-          options={[15, 30, 60, 120].map((n) => ({ value: n, label: lengthLabel(n) }))}
+          options={lengths.map((n) => ({ value: n, label: lengthLabel(n) }))}
           onchange={(v) => update({ bufferSeconds: v })}
         />
       </div>
-      <div>
-        <div class="pop-label">{t("Record")}</div>
-        <div class="sources">
-          <button
-            type="button"
-            class="source"
-            class:chosen={settings.source === "game"}
-            aria-pressed={settings.source === "game"}
-            onpointerenter={() => hover(null)}
-            onclick={() => {
-              openSub(null);
-              update({ source: "game" });
-            }}
-          >
-            <span class="source-icon"><Icon name="game" size={16} /></span>
-            <span class="source-text"><span>{t("Games")}</span><span class="meta">{t("Automatic")}</span></span>
-            <span class="tick">{#if settings.source === "game"}<Icon name="check" size={16} />{/if}</span>
-            <span class="more"></span>
-          </button>
-          <button
-            bind:this={rows.screen}
-            type="button"
-            class="source"
-            class:chosen={settings.source === "screen"}
-            aria-haspopup="menu"
-            aria-expanded={sub === "screen"}
-            onpointerenter={() => hover("screen")}
-            onkeydown={(e) => onRowKey("screen", e)}
-            onclick={(e) => (sub === "screen" ? (sub = null) : openSub("screen", e.detail === 0))}
-          >
-            <span class="source-icon"><Icon name="desktop" size={16} /></span>
-            <span class="source-text">
-              <span>{t("Whole screen")}</span>
-              <span class="meta">{chosenMonitor ? displayName(chosenMonitor) : t("Display {n}", { n: settings.monitor + 1 })}</span>
-            </span>
-            <span class="tick">{#if settings.source === "screen"}<Icon name="check" size={16} />{/if}</span>
-            <span class="more"><Icon name="chevronRight" size={14} /></span>
-          </button>
-          <button
-            bind:this={rows.app}
-            type="button"
-            class="source"
-            class:chosen={settings.source === "app"}
-            aria-haspopup="menu"
-            aria-expanded={sub === "app"}
-            onpointerenter={() => hover("app")}
-            onkeydown={(e) => onRowKey("app", e)}
-            onclick={(e) => (sub === "app" ? (sub = null) : openSub("app", e.detail === 0))}
-          >
-            <span class="source-icon"><Icon name="app" size={16} /></span>
-            <span class="source-text">
-              <span>{t("One app")}</span>
-              <span class="meta">{settings.appExe ? appLabel : t("Choose an open app…")}</span>
-            </span>
-            <span class="tick">{#if settings.source === "app"}<Icon name="check" size={16} />{/if}</span>
-            <span class="more"><Icon name="chevronRight" size={14} /></span>
-          </button>
-        </div>
-      </div>
+      <span class="menu-gap"></span>
+      <button
+        type="button"
+        class="menu-row"
+        class:chosen={settings.source === "game"}
+        aria-pressed={settings.source === "game"}
+        onpointerenter={() => hover(null)}
+        onclick={() => {
+          openSub(null);
+          update({ source: "game" });
+        }}
+      >
+        <Icon name="game" size={16} />
+        <span>{t("Games")}</span>
+        <span class="menu-note">{t("Automatic")}</span>
+        <span class="more">{#if settings.source === "game"}<span class="tick"><Icon name="check" size={14} /></span>{/if}</span>
+      </button>
+      <button
+        bind:this={rows.screen}
+        type="button"
+        class="menu-row"
+        class:chosen={settings.source === "screen"}
+        aria-haspopup="menu"
+        aria-expanded={sub === "screen"}
+        onpointerenter={() => hover("screen")}
+        onkeydown={(e) => onRowKey("screen", e)}
+        onclick={(e) => (sub === "screen" ? (sub = null) : openSub("screen", e.detail === 0))}
+      >
+        <Icon name="desktop" size={16} />
+        <span>{t("Whole screen")}</span>
+        <span class="menu-note">{t("Display {n}", { n: settings.monitor + 1 })}</span>
+        {#if settings.source === "screen"}<span class="tick"><Icon name="check" size={14} /></span>{/if}
+        <span class="more"><Icon name="chevronRight" size={14} /></span>
+      </button>
+      <button
+        bind:this={rows.app}
+        type="button"
+        class="menu-row"
+        class:chosen={settings.source === "app"}
+        aria-haspopup="menu"
+        aria-expanded={sub === "app"}
+        onpointerenter={() => hover("app")}
+        onkeydown={(e) => onRowKey("app", e)}
+        onclick={(e) => (sub === "app" ? (sub = null) : openSub("app", e.detail === 0))}
+      >
+        <Icon name="app" size={16} />
+        <span>{t("One app")}</span>
+        <span class="menu-note">{settings.appExe ? appLabel : t("Choose an open app…")}</span>
+        {#if settings.source === "app"}<span class="tick"><Icon name="check" size={14} /></span>{/if}
+        <span class="more"><Icon name="chevronRight" size={14} /></span>
+      </button>
 
       {#if sub === "screen"}
         <div
           bind:this={flyout}
-          class="flyout"
+          class="flyout menu"
           role="menu"
           tabindex="-1"
           aria-label={t("Whole screen")}
@@ -329,30 +358,28 @@
           onkeydown={onFlyoutKey}
           transition:pop
         >
-          <div class="pop-label">{t("Whole screen")}</div>
           {#each monitors.length ? monitors : [{ index: 0, width: 16, height: 9, primary: true }] as m (m.index)}
             {@const picked = settings.source === "screen" && settings.monitor === m.index}
-            <button type="button" class="screen" class:chosen={picked} role="menuitemradio" aria-checked={picked} onclick={() => choose({ source: "screen", monitor: m.index })}>
+            <button type="button" class="menu-row screen" class:chosen={picked} role="menuitemradio" aria-checked={picked} onclick={() => choose({ source: "screen", monitor: m.index })}>
               <span class="shot">
                 {#if pictures[m.index]}
                   <img src={pictures[m.index]} alt="" />
                 {:else}
                   <span class="outline" style:aspect-ratio="{m.width} / {m.height}"></span>
                 {/if}
-                <span class="number mono">{m.index + 1}</span>
               </span>
-              <span class="source-text">
+              <span class="words">
                 <span>{displayName(m)}</span>
-                {#if monitors.length}<span class="meta mono">{m.width} × {m.height}</span>{/if}
+                {#if monitors.length}<span class="meta">{m.width} × {m.height}</span>{/if}
               </span>
-              <span class="tick">{#if picked}<Icon name="check" size={16} />{/if}</span>
+              <span class="tick end">{#if picked}<Icon name="check" size={16} />{/if}</span>
             </button>
           {/each}
         </div>
       {:else if sub === "app"}
         <div
           bind:this={flyout}
-          class="flyout"
+          class="flyout menu"
           role="menu"
           tabindex="-1"
           aria-label={t("One app")}
@@ -360,7 +387,6 @@
           onkeydown={onFlyoutKey}
           transition:pop
         >
-          <div class="pop-label">{t("One app")}</div>
           {#if apps === null}
             <div class="waiting" aria-hidden="true"><i></i><i></i><i></i></div>
           {:else}
@@ -368,15 +394,15 @@
               {#each apps as a (a.exe)}
                 {@const picked = settings.source === "app" && sameExe(settings.appExe, a.exe)}
                 {@const icon = appIcon(a.path)}
-                <button type="button" class="app" class:chosen={picked} role="menuitemradio" aria-checked={picked} onclick={() => choose({ source: "app", appExe: a.exe })}>
+                <button type="button" class="menu-row app" class:chosen={picked} role="menuitemradio" aria-checked={picked} onclick={() => choose({ source: "app", appExe: a.exe })}>
                   <span class="app-icon">
                     {#if icon}<img src={icon} alt="" />{:else}<Icon name="app" size={16} />{/if}
                   </span>
-                  <span class="source-text">
+                  <span class="words">
                     <span>{a.name}</span>
                     {#if a.title && a.title !== a.name}<span class="meta">{a.title}</span>{/if}
                   </span>
-                  <span class="tick">{#if picked}<Icon name="check" size={16} />{/if}</span>
+                  <span class="tick end">{#if picked}<Icon name="check" size={16} />{/if}</span>
                 </button>
               {:else}
                 <div class="meta empty">{t("No open windows found.")}</div>
@@ -393,200 +419,182 @@
   .status-menu {
     position: relative;
   }
-  .pill {
+  /* As wide as the rail below it, its sign over the rail's icons, and only as wide as a folded
+     one where there is none. The words keep their width and are covered, never squeezed. */
+  .recorder {
     display: flex;
     align-items: center;
-    gap: 9px;
-    height: 30px;
-    padding: 0 10px 0 12px;
+    gap: 12px;
+    width: calc(44px + (var(--side) - 60px) * var(--beside));
+    height: 38px;
+    padding: 0 0 0 13px;
+    overflow: hidden;
     border: 0;
-    border-radius: 15px;
-    background: var(--surface);
+    border-radius: var(--radius);
+    background: transparent;
     color: var(--ink);
-    font-size: 13px;
     font-weight: 600;
-    white-space: nowrap;
-    transition: background-color 140ms ease, color 140ms ease;
+    text-align: left;
+    transition: background-color 160ms ease;
   }
-  .pill:hover,
-  .pill.open {
-    background: var(--raised);
+  .recorder:hover,
+  .recorder.open {
+    background: var(--surface);
   }
-  .dot {
-    width: 7px;
-    height: 7px;
+  .sign {
+    width: 18px;
     flex: none;
-    border-radius: 50%;
-    background: var(--ghost);
+    display: grid;
+    place-items: center;
+    color: var(--muted);
   }
-  /* The buffer is running: four bars that rise and fall like a level meter. */
-  .bars {
+  .sign > span {
+    grid-area: 1 / 1;
+    display: grid;
+  }
+  .says {
+    flex: none;
+    width: 127px;
     display: flex;
-    align-items: flex-end;
-    gap: 2px;
-    height: 12px;
+    flex-direction: column;
+    line-height: 16px;
   }
-  .bars i {
-    width: 3px;
-    border-radius: 2px;
-    background: var(--accent);
-    height: 100%;
-    transform-origin: bottom;
-    will-change: transform;
+  .says,
+  .chevron {
+    transition: opacity 140ms ease 120ms;
   }
-  .dot.session {
-    background: #ff5a4e;
+  .small .says,
+  .small .chevron {
+    opacity: 0;
+    transition: opacity 80ms ease;
   }
-  .dot.dim {
-    opacity: 0.35;
+  .says > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .dot.error {
-    background: var(--red);
+  /* With no game to name, what it does may take both lines. */
+  .says > .alone {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .says .meta {
+    line-height: 14px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .failed,
+  .failed .sign,
+  .wrong {
+    color: var(--danger);
+  }
+  .chevron {
+    display: flex;
+    flex: none;
+    color: var(--ghost);
+  }
+  .chevron > :global(svg) {
+    transition: transform 200ms var(--travel);
+  }
+  .open .chevron > :global(svg) {
+    transform: rotate(180deg);
   }
   .popover {
     position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
+    top: calc(100% + 4px);
+    left: 0;
     z-index: 30;
-    width: 280px;
-    padding: 14px;
-    border-radius: 24px;
-    background: var(--raised);
-    box-shadow: 0 16px 40px rgb(0 0 0 / 0.45);
+    width: 318px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
   }
   .pop-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 0 2px;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    padding: 6px 8px;
+    font-weight: 500;
   }
-  .pop-title {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    font-weight: 700;
+  .pop-row.length {
+    padding: 2px 4px 2px 8px;
   }
-  .pop-title .meta {
-    font-weight: 400;
-  }
-  .pop-label {
-    margin: 0 2px 6px;
-    font-size: 12px;
-    color: var(--muted);
-  }
-  /* What to record: one row each, with the current choice under its name. */
-  .sources {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .source,
-  .screen,
-  .app {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 8px 6px 6px;
-    border: 0;
-    border-radius: 14px;
-    background: transparent;
-    color: var(--ink);
-    font-weight: 600;
-    text-align: left;
-    transition: background-color 120ms ease;
-  }
-  .source:hover,
-  .source[aria-expanded="true"],
-  .screen:hover,
-  .screen:focus-visible,
-  .app:hover,
-  .app:focus-visible {
-    background: var(--menu-point);
-  }
-  .source-icon,
-  .app-icon {
-    width: 30px;
-    height: 30px;
-    flex: none;
-    display: grid;
-    place-items: center;
-    border-radius: 10px;
-    background: var(--surface);
-    color: var(--muted);
-  }
-  .source:hover .source-icon,
-  .source[aria-expanded="true"] .source-icon {
-    background: var(--overlay);
-  }
-  .chosen .source-icon {
-    color: var(--accent);
-  }
-  .source-text {
+  .detail {
     flex: 1;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
+    text-wrap: pretty;
   }
-  .source-text > span {
+  .drawn {
+    padding: 4px 8px 6px;
+  }
+  .menu-row > span:not(.menu-note) {
+    flex: none;
+  }
+  .menu-note {
+    min-width: 0;
+    padding-left: 4px;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .source-text .meta {
-    font-weight: 400;
   }
   .tick {
-    width: 16px;
-    flex: none;
     display: flex;
     color: var(--accent);
   }
+  .tick.end {
+    width: 16px;
+    margin: 0;
+  }
+  /* The right edge of every row: the way into its submenu, or the check where there is none. */
   .more {
     width: 14px;
-    flex: none;
+    margin-right: -3px;
     display: flex;
     color: var(--ghost);
-  }
-  .source[aria-expanded="true"] .more {
-    color: var(--accent);
   }
 
   /* The submenu sits beside the menu, level with its row. */
   .flyout {
     position: absolute;
-    right: calc(100% + 8px);
-    width: 316px;
+    left: calc(100% + 6px);
+    width: 290px;
     max-height: calc(100vh - 60px);
-    padding: 10px 8px 8px;
-    border-radius: 20px;
-    background: var(--raised);
-    box-shadow: 0 16px 40px rgb(0 0 0 / 0.45);
     display: flex;
     flex-direction: column;
-    gap: 2px;
     overflow-y: auto;
   }
-  .flyout .pop-label {
-    margin: 0 8px 4px;
+  .menu-row > .words {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .words > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .words .meta {
+    font-weight: 400;
+  }
+  .screen {
+    gap: 12px;
+    padding: 6px;
   }
   /* A display: a picture of what it shows now, so it is clear which one is which. */
   .shot {
-    position: relative;
-    width: 112px;
-    height: 63px;
+    width: 104px;
+    height: 58px;
     flex: none;
     display: grid;
     place-items: center;
-    border-radius: 9px;
+    border-radius: var(--radius-sm);
     background: var(--black);
     overflow: hidden;
-    box-shadow: inset 0 0 0 1px var(--line);
-    transition: box-shadow 120ms ease;
   }
   .shot img {
     width: 100%;
@@ -598,54 +606,45 @@
     height: 62%;
     max-width: 80%;
     border: 1.5px solid var(--ghost);
-    border-radius: 4px;
-  }
-  .number {
-    position: absolute;
-    left: 5px;
-    bottom: 5px;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
-    display: grid;
-    place-items: center;
-    border-radius: 9px;
-    background: rgb(0 0 0 / 0.65);
-    color: #fff;
-    font-size: 11px;
-    line-height: 1;
-  }
-  .screen.chosen .shot {
-    box-shadow: 0 0 0 2px var(--accent);
+    border-radius: var(--radius-sm);
   }
   /* A display's name may take two lines ("Anzeige 1 (Hauptanzeige)"); the picture is taller anyway. */
-  .screen .source-text > span:first-child {
+  .screen .words > span:first-child {
     white-space: normal;
     overflow-wrap: anywhere;
   }
   .app-list {
     display: flex;
     flex-direction: column;
-    gap: 2px;
     max-height: 320px;
+  }
+  .app {
+    min-height: 36px;
+  }
+  .app-icon {
+    width: 20px;
+    height: 20px;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
   }
   .app-icon img {
     width: 20px;
     height: 20px;
   }
   .empty {
-    padding: 8px 10px;
+    padding: 6px 8px;
   }
   /* The list of apps is on its way: three soft bars where it will be. */
   .waiting {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 6px 8px 8px;
+    gap: 6px;
+    padding: 6px 8px;
   }
   .waiting i {
-    height: 30px;
-    border-radius: 10px;
-    background: var(--surface);
+    height: 24px;
+    border-radius: var(--radius-sm);
+    background: var(--menu-point);
   }
 </style>

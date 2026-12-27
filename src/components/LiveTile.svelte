@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, fileUrl } from "../lib/api";
-  import { duration, gameColor, time } from "../lib/format";
+  import { duration, time } from "../lib/format";
   import { store } from "../lib/store.svelte";
   import { t } from "../lib/i18n.svelte";
   import Icon from "./Icon.svelte";
@@ -44,37 +44,35 @@
     <button type="button" class="open" aria-label={t("Open {title} to mark moments", { title })} onclick={() => store.go({ name: "live" })}>
       <span class="label hint"><Icon name="flag" size={14} />{t("Mark moments")}</span>
     </button>
-    <span class="label top"><span class="dot" class:dim aria-hidden="true"></span>{t("Recording")}</span>
     <button type="button" class="label stop" disabled={stopping} onclick={stop}>
-      <span class="square" aria-hidden="true"></span>{t("Stop")}
+      <Icon name="stop" size={14} />{t("Stop")}
     </button>
-    <span class="label badge bottom" role="timer">{duration(elapsed)}</span>
   </span>
   <span class="text">
-    <span class="title">{title}</span>
+    <span class="first">
+      <span class="title">{title}</span>
+      <span class="length mono" role="timer">{duration(elapsed)}</span>
+    </span>
     <span class="meta">
-      {#if game}<span class="swatch" style:background={gameColor(game)} aria-hidden="true"></span>{/if}
-      {game && !title.includes(game) ? `${gameLabel(game)} · ` : ""}{time(since)}
+      <span class="running"><span class="dot" class:dim aria-hidden="true"></span>{t("Recording")}</span><span class="point">·</span>
+      <span class="when">{game && !title.includes(game) ? `${gameLabel(game)} · ` : ""}{time(since)}</span>
     </span>
   </span>
 </div>
 
 <style>
   .tile {
-    position: relative;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 7px;
   }
   .thumb {
     position: relative;
     display: block;
     aspect-ratio: 16 / 9;
-    border-radius: var(--r-thumb);
+    border-radius: var(--radius);
     overflow: hidden;
-    background: var(--black);
-    outline: 2px solid var(--red);
-    outline-offset: 3px;
+    background: var(--overlay);
   }
   .real {
     position: absolute;
@@ -88,40 +86,34 @@
   .real.loaded {
     opacity: 1;
   }
-  .label {
-    position: absolute;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 3px 9px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--canvas) 82%, transparent);
-    color: var(--ink);
-  }
-  .label.top {
-    right: 10px;
-    top: 10px;
-    pointer-events: none;
-  }
   .open {
     position: absolute;
     inset: 0;
     padding: 0;
     border: 0;
+    border-radius: var(--radius);
     background: transparent;
     cursor: pointer;
   }
   .open:focus-visible {
-    outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
-  .label.hint {
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    font-size: 13px;
-    font-weight: 700;
+  .label {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
+    background: rgb(0 0 0 / 0.65);
+    color: #fff;
+    font-weight: 600;
     white-space: nowrap;
+  }
+  .hint {
+    right: 8px;
+    bottom: 8px;
     opacity: 0;
     transition: opacity 160ms ease;
   }
@@ -129,68 +121,72 @@
   .open:focus-visible .hint {
     opacity: 1;
   }
-  .label.bottom {
-    right: 10px;
-    bottom: 10px;
-    pointer-events: none;
-  }
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--red);
-    transition: opacity 300ms ease;
-  }
-  .dot.dim {
-    opacity: 0.35;
-  }
   .stop {
-    left: 10px;
+    left: 8px;
     bottom: 8px;
-    height: 28px;
-    padding: 0 12px;
     border: 0;
-    font-weight: 700;
-    transition: background-color 160ms ease;
+    transition: background-color 160ms ease, color 160ms ease;
   }
   .stop:hover:not(:disabled) {
-    background: var(--red);
-    color: var(--on-sticker);
+    background: var(--live);
+    color: #121214;
   }
   .stop:disabled {
     color: var(--muted);
     cursor: progress;
   }
-  .square {
-    width: 9px;
-    height: 9px;
-    border-radius: 2px;
-    background: currentColor;
-  }
   .text {
     display: flex;
     flex-direction: column;
-    padding: 0 4px;
+    padding: 0 2px;
     min-width: 0;
   }
-  .title {
-    font-size: 14px;
-    font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .meta {
+  .first,
+  .meta,
+  .running {
     display: flex;
     align-items: center;
-    gap: 7px;
-    margin-top: 2px;
-    font-size: 12.5px;
+    gap: 6px;
+    min-width: 0;
+    white-space: nowrap;
   }
-  .swatch {
-    width: 8px;
-    height: 8px;
+  .first {
+    align-items: baseline;
+    height: 20px;
+    line-height: 20px;
+  }
+  .meta {
+    height: 17px;
+  }
+  .title,
+  .when {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .title {
+    font-weight: 600;
+  }
+  .length {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--ink);
+  }
+  .running {
     flex: none;
-    border-radius: 3px;
+    color: var(--ink);
+  }
+  .point {
+    margin: 0 -2.5px;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--live);
+    transition: opacity 300ms ease;
+  }
+  .dot.dim {
+    opacity: 0.35;
   }
 </style>

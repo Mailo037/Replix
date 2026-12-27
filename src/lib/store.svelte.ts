@@ -13,7 +13,8 @@ export type View =
   | { name: "editor"; id: string }
   /** The session being recorded, where moments are marked while it runs. */
   | { name: "live" }
-  | { name: "settings" };
+  /** `section` opens the settings there; without one they start at the top. */
+  | { name: "settings"; section?: "hotkeys" | "general" };
 
 export interface NoticeAction {
   label: string;
@@ -82,6 +83,8 @@ function readSidebar() {
 
 class Store {
   compactSidebar = $state(readSidebar());
+  /** A picture lies over the whole library, rail and all. */
+  covered = $state(false);
 
   toggleSidebar() {
     this.compactSidebar = !this.compactSidebar;
@@ -275,7 +278,7 @@ class Store {
     if (this.conflicts.length) {
       this.notify(t("Hotkey unavailable"), t("{keys} is used by another program.", { keys: this.conflicts.join(", ") }), {
         label: t("Change"),
-        run: () => this.go({ name: "settings" }),
+        run: () => this.go({ name: "settings", section: "hotkeys" }),
       });
     }
 

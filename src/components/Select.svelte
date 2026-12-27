@@ -63,10 +63,11 @@
   function onToggle(e: ToggleEvent) {
     open = e.newState === "open";
     if (open && trigger && list) {
-      // A button on the right of the window opens its list leftwards, so a list wider than the
-      // button stays over the panel it belongs to.
+      // A button on the right of its panel opens its list leftwards, so a list wider than the
+      // button stays over the panel it belongs to, wherever in the window that lies.
       const r = trigger.getBoundingClientRect();
-      const align = r.left + r.width / 2 > innerWidth / 2 ? "end" : "start";
+      const panel = (trigger.closest(".set") ?? document.body).getBoundingClientRect();
+      const align = r.left + r.width / 2 > panel.left + panel.width / 2 ? "end" : "start";
       list.classList.toggle("up", fit(list, r, { align }));
       list.style.visibility = "";
       list.focus();
@@ -169,7 +170,7 @@
   bind:this={list}
   id="{id}-list"
   popover="auto"
-  class="options scroll"
+  class="options menu scroll"
   role="listbox"
   aria-label={label}
   tabindex="-1"
@@ -186,7 +187,6 @@
       aria-selected={option.value === value}
       class="option"
       class:active={i === active}
-      class:with-icon={option.icon !== undefined}
       onpointermove={() => (active = i)}
       onclick={() => pick(i)}
     >
@@ -203,27 +203,26 @@
 </div>
 
 <style>
+  /* A word with a chevron; it gets its fill under the pointer. */
   .select {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 6px;
     width: 100%;
     min-width: 0;
     height: 30px;
-    padding: 0 8px 0 10px;
+    padding: 0 6px 0 10px;
     border: 0;
-    border-radius: 999px;
-    background: var(--surface);
+    border-radius: var(--radius);
+    background: transparent;
     color: var(--ink);
+    font-weight: 500;
     text-align: left;
-    transition: background-color 160ms ease, box-shadow 160ms ease;
+    transition: background-color 160ms ease;
   }
-  .select:hover {
-    background: var(--raised);
-  }
+  .select:hover,
   .select.open {
-    background: var(--raised);
-    box-shadow: inset 0 0 0 1.5px var(--accent);
+    background: var(--surface);
   }
   .current {
     flex: 1;
@@ -233,38 +232,26 @@
     white-space: nowrap;
   }
   .placeholder {
-    color: var(--ghost);
+    color: var(--muted);
   }
   .chevron {
     display: flex;
+    flex: none;
     color: var(--ghost);
     transition: transform 200ms var(--travel);
   }
   .open .chevron {
     transform: rotate(180deg);
-    color: var(--accent);
   }
   .options {
     position: fixed;
     inset: auto;
-    margin: 0;
     max-width: min(460px, calc(100vw - 16px));
     max-height: calc(100vh - 16px);
-    padding: 6px;
-    border: 0;
-    border-radius: 20px;
-    background: var(--raised);
-    color: var(--ink);
-    box-shadow:
-      0 0 0 1px rgb(255 255 255 / 0.04),
-      0 14px 36px rgb(0 0 0 / 0.5);
     outline: none;
     overflow-y: auto;
-  }
-  .options {
     /* Set here too, so the list stays a column while it fades out. */
     flex-direction: column;
-    gap: 2px;
     opacity: 0;
     transform: translateY(-4px);
     transition:
@@ -275,8 +262,6 @@
   }
   .options:popover-open {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
     opacity: 1;
     transform: none;
   }
@@ -287,31 +272,28 @@
     }
   }
   .option {
+    flex: none;
     display: flex;
     align-items: center;
-    gap: 10px;
-    min-height: 34px;
-    padding: 7px 10px 7px 12px;
-    /* Rounded in step with the list around it, on one line or two. */
-    border-radius: 14px;
+    gap: 9px;
+    min-height: 28px;
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+    font-weight: 500;
     cursor: pointer;
     transition: background-color 100ms ease;
   }
   .option.active {
     background: var(--menu-point);
   }
-  .option[aria-selected="true"] .name {
-    font-weight: 700;
-  }
-  .option.active .hint {
-    color: var(--muted);
+  .option[aria-selected="true"] {
+    background: var(--chosen);
   }
   .text {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 1px;
   }
   /* Names are never cut off in the list: a long one (a microphone, say) wraps instead. The line
      under it (a window's title) stays one line; hovering it shows the rest. */
@@ -325,33 +307,23 @@
     white-space: nowrap;
     line-height: 1.3;
     font-size: 12px;
+    font-weight: 400;
     color: var(--ghost);
   }
-  /* A program's icon in front of its name, as in the recording menu. */
-  .option.with-icon {
-    min-height: 40px;
-    padding: 5px 10px 5px 5px;
-    gap: 10px;
+  .option.active .hint,
+  .option[aria-selected="true"] .hint {
+    color: var(--muted);
   }
-  .option-icon {
-    width: 30px;
-    height: 30px;
+  .option-icon,
+  .current-icon {
+    width: 18px;
+    height: 18px;
     flex: none;
     display: grid;
     place-items: center;
-    border-radius: 10px;
-    background: var(--surface);
     color: var(--muted);
   }
-  .option-icon img {
-    width: 20px;
-    height: 20px;
-  }
-  .current-icon {
-    display: flex;
-    flex: none;
-    color: var(--muted);
-  }
+  .option-icon img,
   .current-icon img {
     width: 18px;
     height: 18px;
@@ -359,10 +331,5 @@
   .tick {
     display: flex;
     color: var(--accent);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .options {
-      transition: none;
-    }
   }
 </style>

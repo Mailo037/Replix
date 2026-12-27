@@ -15,10 +15,10 @@
   const programs = $derived(list.filter((d) => !kinds.includes(d.key)));
 
   const kindRows = $derived([
-    { key: "game", label: t("Game"), hint: t("The game's own sound"), icon: "game" },
+    { key: "game", label: t("Game"), hint: "", icon: "game" },
     { key: "app", label: t("Apps"), hint: t("Programs with a track of their own"), icon: "app" },
     { key: "desktop", label: t("Desktop"), hint: t("Everything else you hear"), icon: "desktop" },
-    { key: "mic", label: t("Microphone"), hint: t("Your voice"), icon: "mic" },
+    { key: "mic", label: t("Microphone"), hint: "", icon: "mic" },
   ]);
 
   const current = (key: string): TrackDefault => list.find((d) => d.key === key) ?? { key, name: "", enabled: true, volume: 1 };
@@ -35,8 +35,7 @@
 {#snippet controls(d: TrackDefault, name: string)}
   <button
     type="button"
-    class="mute"
-    class:off={!d.enabled}
+    class="icon-btn"
     aria-pressed={!d.enabled}
     aria-label={d.enabled ? t("Mute {name}", { name }) : t("Unmute {name}", { name })}
     onclick={() => change(d.key, { enabled: !d.enabled })}
@@ -58,28 +57,28 @@
   </div>
 {/snippet}
 
-<div class="panel group">
+<div class="set">
   {#each kindRows as k (k.key)}
-    <div class="track">
-      <span class="initial" aria-hidden="true"><Icon name={k.icon} size={16} /></span>
-      <span class="text"><span>{k.label}</span><span class="meta">{k.hint}</span></span>
+    <div class="track set-line">
+      <span class="sign"><Icon name={k.icon} /></span>
+      <span class="set-text"><span>{k.label}</span>{#if k.hint}<span class="meta">{k.hint}</span>{/if}</span>
       {@render controls(current(k.key), k.label)}
-      <span class="forget-space"></span>
+      {#if programs.length}<span class="room"></span>{/if}
     </div>
   {/each}
   {#each programs as d (d.key)}
     {@const icon = appIcon(d.path ?? null)}
-    <div class="track">
+    <div class="track set-line">
       {#if icon}
-        <span class="initial icon" aria-hidden="true"><img src={icon} alt="" /></span>
+        <span class="sign"><img src={icon} alt="" /></span>
       {:else}
-        <span class="initial" aria-hidden="true">{(d.name || d.key).slice(0, 1).toUpperCase()}</span>
+        <span class="sign"><Icon name="app" /></span>
       {/if}
-      <span class="text"><span>{d.name || d.key}</span><span class="meta mono">{d.key}</span></span>
+      <span class="set-text"><span>{d.name || d.key}</span><span class="meta mono">{d.key}</span></span>
       {@render controls(d, d.name || d.key)}
       <button
         type="button"
-        class="forget"
+        class="icon-btn"
         aria-label={t("Forget the default for {name}", { name: d.name || d.key })}
         onclick={() => remove(d.key)}
       >
@@ -87,93 +86,51 @@
       </button>
     </div>
   {/each}
-  <p class="meta hint">{t("Right-click a track in the editor to give one program its own default.")}</p>
+  <p class="meta hint set-whole">{t("Right-click a track in the editor to give one program its own default.")}</p>
 </div>
 
 <style>
-  .group {
-    display: flex;
-    flex-direction: column;
-  }
   .track {
-    display: flex;
-    align-items: center;
     gap: 12px;
-    min-height: 52px;
-    padding: 8px 14px;
+    padding-block: 4px;
   }
-  .track + .track,
-  .track + .hint {
-    border-top: 1px solid var(--line);
-  }
-  .text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    font-weight: 600;
-  }
-  .text .meta {
+  .set-text .mono {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .initial {
-    width: 28px;
-    height: 28px;
+  .sign {
+    width: 20px;
     flex: none;
-    border-radius: 10px;
-    background: var(--surface);
-    color: var(--accent);
-    font-family: var(--mono);
-    font-size: 12.5px;
     display: grid;
     place-items: center;
-  }
-  .icon img {
-    width: 18px;
-    height: 18px;
-  }
-  .mute,
-  .forget {
-    width: 30px;
-    height: 30px;
-    flex: none;
-    padding: 0;
-    display: grid;
-    place-items: center;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
     color: var(--muted);
   }
-  .mute:hover,
-  .forget:hover {
-    background: var(--surface);
-    color: var(--ink);
+  .sign img {
+    width: 20px;
+    height: 20px;
   }
-  .forget-space {
-    width: 30px;
-    flex: none;
-  }
-  .mute.off {
-    color: var(--red);
-  }
+  /* The same share of every row, so all sliders stand below one another. */
   .volume {
     display: flex;
     align-items: center;
     gap: 12px;
-    width: 220px;
+    flex: 0 0 min(300px, 42%);
+    margin-left: -8px;
+  }
+  /* Where a program's cross stands in the rows below. */
+  .room {
+    width: 32px;
     flex: none;
   }
   .percent {
-    width: 4ch;
+    flex: none;
+    width: 34px;
     text-align: right;
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: 12px;
   }
   .hint {
-    margin: 0;
-    padding: 10px 14px;
+    margin: 6px 0 0;
   }
 </style>

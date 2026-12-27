@@ -132,6 +132,10 @@ pub struct Settings {
     pub accent: String,
     /// Background colours, by id: "plum", "midnight", "graphite" and so on.
     pub theme: String,
+    /// The look these colours were saved under; 0 in files from before there was one. Only
+    /// used to move an untouched old default over once, see `in_todays_look`.
+    #[serde(default)]
+    pub look: u32,
     pub launch_at_startup: bool,
     pub close_to_tray: bool,
     pub show_toast: bool,
@@ -195,6 +199,13 @@ pub struct Profile {
     pub record_mic: Option<bool>,
 }
 
+/// The accent colour to start with: the silver of the app icon.
+const SILVER: &str = "#D5D5DB";
+/// The accent colour to start with until the black and silver look.
+const OLD_BLUE: &str = "#91B9EE";
+/// Raised when the default colours change; settings saved before then are moved over once.
+const LOOK: u32 = 1;
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -216,8 +227,9 @@ impl Default for Settings {
             clips_dir: default_clips_dir(),
             storage_limit_gb: 0,
             hotkeys: Hotkeys::default(),
-            accent: "#91B9EE".into(),
+            accent: SILVER.into(),
             theme: "graphite".into(),
+            look: LOOK,
             launch_at_startup: false,
             close_to_tray: true,
             show_toast: true,
@@ -244,7 +256,7 @@ impl Settings {
     pub fn load(path: &Path) -> Self {
         let Ok(text) = std::fs::read_to_string(path) else { return Self::default() };
         match serde_json::from_str(&text) {
-            Ok(settings) => settings,
+            Ok(settings) => Self::in_todays_look(settings),
             Err(e) => {
                 let kept = path.with_extension(format!("json.broken-{}", chrono::Local::now().format("%Y%m%d-%H%M%S")));
                 log::warn!("settings could not be read ({e}); kept as {}", kept.display());
@@ -252,6 +264,16 @@ impl Settings {
                 Self::default()
             }
         }
+    }
+
+    /// Settings from before the silver look: the blue everybody started with becomes silver,
+    /// any other colour was chosen and stays. Once only, so blue can be picked again.
+    fn in_todays_look(mut settings: Self) -> Self {
+        if settings.look < 1 && settings.accent.eq_ignore_ascii_case(OLD_BLUE) {
+            settings.accent = SILVER.into();
+        }
+        settings.look = LOOK;
+        settings
     }
 
     /// Written next to the old file and renamed over it: a crash or a full drive halfway
@@ -334,8 +356,23 @@ mod tests {
         assert_eq!(s.hotkeys.marker, "Alt+M");
         assert_eq!(s.language, "auto");
         assert_eq!(s.theme, "graphite");
-        assert_eq!(s.accent, "#91B9EE");
+        assert_eq!(s.accent, SILVER);
         assert!(s.excluded.is_empty());
+    }
+
+    /// The old default blue turns silver once; a colour that was chosen stays, and so does
+    /// blue picked again afterwards.
+    #[test]
+    fn the_old_blue_turns_silver_once() {
+        let path = temp("look");
+        std::fs::write(&path, r##"{"accent":"#91B9EE"}"##).unwrap();
+        let mut s = Settings::load(&path);
+        assert_eq!(s.accent, SILVER);
+        s.accent = OLD_BLUE.into();
+        s.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).accent, OLD_BLUE);
+        std::fs::write(&path, r##"{"accent":"#C5F26B"}"##).unwrap();
+        assert_eq!(Settings::load(&path).accent, "#C5F26B");
     }
 
     /// A file that is not settings is kept aside, not overwritten by the next save.

@@ -7,6 +7,7 @@
   import { recycle, rename } from "../lib/undo";
   import { links, remaining } from "../lib/links.svelte";
   import { store } from "../lib/store.svelte";
+  import { fade } from "../lib/motion";
   import { fit } from "../lib/place";
   import { tip } from "../lib/tooltip";
   import { t } from "../lib/i18n.svelte";
@@ -29,6 +30,7 @@
     selected?: boolean;
   } = $props();
 
+  const id = $props.id();
   let loaded = $state(false);
   // Passing over a row of tiles on the way somewhere is no hint; resting on one is.
   let resting: ReturnType<typeof setTimeout> | undefined;
@@ -43,7 +45,7 @@
 
   const thumbUrl = $derived(item.thumb ? fileUrl(item.thumb) : null);
   const isNew = $derived(!item.seen && Date.now() - item.created < 86_400_000 && item.kind !== "screenshot");
-  const badge = $derived(isNew ? "new" : item.draft ? "draft" : item.kind === "session" ? "session" : null);
+  const kind = $derived(item.draft ? t("draft") : item.kind === "session" ? t("session") : null);
   const uploading = $derived(!!links.uploading[item.path]);
   const link = $derived(links.of(item.path));
   const label = $derived(item.kind === "screenshot" ? "PNG" : duration(item.duration));
@@ -60,6 +62,17 @@
     if (!menuEl.matches(":popover-open")) menuEl.showPopover();
     fit(menuEl, at, { align, gap: align === "start" ? 2 : 6 });
     menuEl.querySelector<HTMLElement>("button")?.focus();
+  }
+
+  /** Up and down move between the entries, as in any menu. */
+  function onMenuKey(e: KeyboardEvent) {
+    if (!menuEl || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const entries = [...menuEl.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+    const now = entries.indexOf(document.activeElement as HTMLButtonElement);
+    const next = e.key === "Home" ? 0 : e.key === "End" ? entries.length - 1 : (now + (e.key === "ArrowDown" ? 1 : -1) + entries.length) % entries.length;
+    entries[next]?.focus();
   }
 
   $effect(() => {
@@ -128,38 +141,43 @@
     class="open"
     onclick={(e) => (selecting || e.ctrlKey || e.shiftKey ? onselect(item, e) : onopen(item))}
     aria-label={selecting ? t("Select {title}", { title: item.title }) : t("Open {title}", { title: item.title })}
+    aria-describedby="{id}-about"
     aria-pressed={selecting ? selected : undefined}
     draggable="true"
     ondragstart={drag}
     onpointerenter={() => (resting = setTimeout(() => store.warm(item), 350))}
     onpointerleave={() => clearTimeout(resting)}
   >
-    {#if !selecting && !uploading && badge}
-      <span class="label top status">{badge === "new" ? t("new") : badge === "draft" ? t("draft") : t("session")}</span>
-    {/if}
     <span class="thumb">
       <!-- Hidden in the tray, the pictures are let go so WebView2 can free them. -->
       {#if thumbUrl && store.visible}
         <img src={thumbUrl} alt="" class="real" class:loaded loading="lazy" decoding="async" onload={() => (loaded = true)} />
       {/if}
       {#if selecting}
-        <span class="check" class:on={selected} aria-hidden="true">{#if selected}<Icon name="check" size={14} />{/if}</span>
+        <span class="check" class:on={selected} aria-hidden="true" transition:fade>{#if selected}<span transition:fade><Icon name="check" size={14} /></span>{/if}</span>
       {/if}
-      {#if item.favorite}
-        <span class="fav" aria-label={t("Favorite")}><Icon name="star" size={14} filled /></span>
-      {/if}
-      {#if uploading}
-        <span class="label badge top uploading" aria-label={t("Uploading")}><Icon name="link" size={12} />{t("Uploading…")}</span>
-      {/if}
-      <span class="label badge bottom">{label}</span>
     </span>
+    <!-- Everything about the clip stands under it; the picture itself stays free. -->
     <span class="text">
-      <span class="title" class:hidden={renaming}>{item.title}</span>
-      <span class="meta">
-        {#if item.game}<span class="swatch" style:background={gameColor(item.game)} aria-hidden="true"></span>{/if}
-        <span class="when">{item.game && !item.title.includes(item.game) ? `${gameLabel(item.game)} · ` : ""}{time(item.created)}</span>
-        {#each tags.slice(0, 2) as tag (tag)}<span class="tag">#{tag}</span>{/each}
-        {#if tags.length > 2}<span class="tag more-tags">+{tags.length - 2}</span>{/if}
+      <span class="first">
+        <!-- Not opened yet: a dot in front of the name, as in a mailbox. -->
+        {#if isNew}<span class="unseen" class:hidden={renaming} transition:fade></span>{/if}
+        <span class="title" class:hidden={renaming}>{item.title}</span>
+        {#if item.favorite}
+          <span class="fav" aria-label={t("Favorite")} transition:fade><Icon name="star" size={12} filled /></span>
+        {/if}
+        <span class="length mono">{label}</span>
+      </span>
+      <span class="meta" id="{id}-about">
+        {#if isNew}<span class="visually-hidden">{t("new")}</span>{/if}
+        {#if uploading}
+          <span class="uploading" aria-label={t("Uploading")}>{t("Uploading…")}</span>
+        {:else}
+          {#if kind}<span class="state">{kind}</span><span class="point">·</span>{/if}
+          <span class="when">{item.game && !item.title.includes(item.game) ? `${gameLabel(item.game)} · ` : ""}{time(item.created)}</span>
+          {#each tags.slice(0, 2) as tag (tag)}<span class="tag">#{tag}</span>{/each}
+          {#if tags.length > 2}<span class="tag more-tags">+{tags.length - 2}</span>{/if}
+        {/if}
       </span>
     </span>
   </button>
@@ -190,34 +208,36 @@
         else if (moreBtn) showMenu(moreBtn.getBoundingClientRect(), "end");
       }}
     >
-      <Icon name="more" size={18} />
+      <Icon name="more" size={16} />
     </button>
   {/if}
   {#if !selecting && menuMounted}
-    <div class="menu" role="menu" popover="auto" bind:this={menuEl}>
-      <button type="button" role="menuitem" onclick={() => act("copy")}>
+    <div class="menu tile-menu" role="menu" tabindex="-1" popover="auto" bind:this={menuEl} onkeydown={onMenuKey}>
+      <button type="button" class="menu-row" role="menuitem" onclick={() => act("copy")}>
         <Icon name="copy" size={16} />{t("Copy")}
       </button>
-      <button type="button" role="menuitem" disabled={uploading} onclick={() => act("link")}>
+      <button type="button" class="menu-row" role="menuitem" disabled={uploading} onclick={() => act("link")}>
+        <Icon name="link" size={16} />
         {#if uploading}
-          <Icon name="link" size={16} />{t("Uploading…")} <span class="hint pulse">●</span>
+          {t("Uploading…")}
         {:else if link}
-          <Icon name="link" size={16} />{t("Copy link")} <span class="hint">{t("{time} left", { time: remaining(link) })}</span>
+          {t("Copy link")}<span class="menu-note">{t("{time} left", { time: remaining(link) })}</span>
         {:else}
-          <Icon name="link" size={16} />{t("Get a link")} <span class="hint">{t("72 h")}</span>
+          {t("Get a link")}<span class="menu-note">{t("72 h")}</span>
         {/if}
       </button>
-      <span class="sep" role="separator"></span>
-      <button type="button" role="menuitem" onclick={() => act("favorite")}>
-        <Icon name="star" size={16} filled={item.favorite} />{item.favorite ? t("Remove favorite") : t("Add to favorites")}
+      <span class="menu-gap" role="separator"></span>
+      <button type="button" class="menu-row" role="menuitem" onclick={() => act("favorite")}>
+        <Icon name="star" size={16} filled={item.favorite} />{item.favorite ? t("Remove favorite") : t("Favorite")}
       </button>
-      <button type="button" role="menuitem" onclick={() => act("rename")}><Icon name="edit" size={16} />{t("Rename")}</button>
-      <button type="button" role="menuitem" onclick={() => act("tags")}>
-        <Icon name="tag" size={16} />{t("Tags")}{#if tags.length}<span class="hint">{tags.length}</span>{/if}
+      <button type="button" class="menu-row" role="menuitem" onclick={() => act("rename")}><Icon name="edit" size={16} />{t("Rename")}</button>
+      <button type="button" class="menu-row" role="menuitem" onclick={() => act("tags")}>
+        <Icon name="tag" size={16} />{t("Tags")}{#if tags.length}<span class="menu-note">{tags.length}</span>{/if}
       </button>
-      <button type="button" role="menuitem" onclick={() => act("reveal")}><Icon name="folder" size={16} />{t("Show in folder")}</button>
-      <button type="button" role="menuitem" class="danger" onclick={() => act("delete")}>
-        <Icon name="trash" size={16} />{isWindows ? t("Move to recycle bin") : t("Move to trash")}
+      <button type="button" class="menu-row" role="menuitem" onclick={() => act("reveal")}><Icon name="folder" size={16} />{t("Show in folder")}</button>
+      <span class="menu-gap" role="separator"></span>
+      <button type="button" class="menu-row danger" role="menuitem" aria-label="{t("Delete")} · {isWindows ? t("Move to recycle bin") : t("Move to trash")}" onclick={() => act("delete")}>
+        <Icon name="trash" size={16} />{t("Delete")}
       </button>
     </div>
   {/if}
@@ -232,66 +252,63 @@
   {/if}
 </div>
 
-
 <style>
   .tile {
     position: relative;
   }
+  /* Picked: the whole tile lies on a lighter fill, its corners running along the picture's. */
+  .tile::before {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: calc(var(--radius) + 5px);
+    background: var(--chosen);
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+  .tile.selected::before {
+    opacity: 1;
+  }
   .open {
+    position: relative;
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 7px;
     padding: 0;
     border: 0;
     background: transparent;
     text-align: left;
-    border-radius: var(--r-thumb);
-  }
-  .status {
-    z-index: 1;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .status::first-letter {
-    text-transform: uppercase;
+    border-radius: var(--radius);
   }
   .thumb {
     position: relative;
     display: block;
     aspect-ratio: 16 / 9;
-    border-radius: var(--r-thumb);
+    border-radius: var(--radius);
     overflow: hidden;
-    background: var(--black);
-    transition: transform 220ms var(--travel);
-  }
-  .open:hover .thumb {
-    transform: scale(1.01);
-  }
-  .selected .thumb {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
-    transform: scale(0.97);
-  }
-  .selected .open:hover .thumb {
-    transform: scale(0.97);
+    background: var(--overlay);
   }
   .check {
     position: absolute;
-    top: 10px;
-    left: 10px;
-    width: 24px;
-    height: 24px;
+    top: 8px;
+    left: 8px;
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
-    border: 2px solid #fff;
-    background: color-mix(in srgb, var(--canvas) 50%, transparent);
+    background: rgb(0 0 0 / 0.55);
+    box-shadow: inset 0 0 0 1.5px #fff;
     color: var(--on-accent);
     display: grid;
     place-items: center;
+    transition: background-color 160ms ease, box-shadow 160ms ease;
   }
   .check.on {
-    border-color: var(--accent);
     background: var(--accent);
+    box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.55);
+  }
+  .check > span {
+    display: grid;
   }
   .real {
     position: absolute;
@@ -300,130 +317,137 @@
     height: 100%;
     object-fit: cover;
     opacity: 0;
-    transition: opacity 260ms ease;
+    transition: opacity 260ms ease, transform 400ms var(--travel);
   }
   .real.loaded {
     opacity: 1;
   }
-  .label {
-    position: absolute;
-    padding: 3px 9px;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--canvas) 82%, transparent);
-    color: var(--ink);
+  .open:hover .real {
+    transform: scale(1.025);
   }
-  .label.top {
-    left: 10px;
-    top: 10px;
-  }
-  .uploading {
+  .text {
     display: flex;
-    /* Looping: stands still while Replix is in the background (see app.css). */
+    flex-direction: column;
+    padding: 0 2px;
+    min-width: 0;
+  }
+  .first {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    height: 20px;
+    line-height: 20px;
+    min-width: 0;
+  }
+  .title {
+    min-width: 0;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hidden {
+    visibility: hidden;
+  }
+  .unseen {
+    align-self: center;
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-right: 1px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .fav {
+    display: flex;
+    flex: none;
+    align-self: center;
+    color: var(--accent);
+  }
+  .length {
+    margin-left: auto;
+    padding-left: 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .meta {
+    display: flex;
     align-items: center;
     gap: 6px;
-    animation: pulse 1.2s ease-in-out infinite;
+    min-width: 0;
+    height: 17px;
+    white-space: nowrap;
+    overflow: hidden;
   }
-  .pulse {
+  .selected .meta {
+    color: var(--muted);
+  }
+  .state {
+    flex: none;
+    color: var(--muted);
+    font-weight: 500;
+    display: inline-block;
+  }
+  .state::first-letter {
+    text-transform: uppercase;
+  }
+  /* As far from both words as the dots within the text. */
+  .point {
+    margin: 0 -2.5px;
+  }
+  .when {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tag {
+    flex: 0 2 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--muted);
+  }
+  .more-tags {
+    flex: none;
+  }
+  /* Looping: stands still while Replix is in the background (see app.css). */
+  .uploading {
     color: var(--accent);
     animation: pulse 1.2s ease-in-out infinite;
   }
   @keyframes pulse {
     50% {
-      opacity: 0.45;
+      opacity: 0.5;
     }
-  }
-  .label.bottom {
-    right: 10px;
-    bottom: 10px;
-  }
-  .fav {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background: var(--canvas);
-    color: var(--accent);
-    display: grid;
-    place-items: center;
-  }
-  .text {
-    display: flex;
-    flex-direction: column;
-    padding: 0 4px;
-    min-width: 0;
-  }
-  .meta {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    min-width: 0;
-    margin-top: 2px;
-    font-size: 12.5px;
-    white-space: nowrap;
-    overflow: hidden;
-  }
-  .when {
-    flex: none;
-  }
-  .tag {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding: 0 7px;
-    border-radius: 10px;
-    background: var(--surface);
-    color: var(--muted);
-    font-size: 11.5px;
-    font-weight: 600;
-    line-height: 18px;
-  }
-  .more-tags {
-    flex: none;
-  }
-  .swatch {
-    width: 8px;
-    height: 8px;
-    flex: none;
-    border-radius: 3px;
-  }
-  .title {
-    font-size: 14px;
-    font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .title.hidden {
-    visibility: hidden;
   }
   .rename {
     position: absolute;
-    left: 0;
-    right: 36px;
-    bottom: 19px;
-    height: 28px;
-    padding: 0 4px;
+    left: -4px;
+    right: -4px;
+    bottom: 16px;
+    height: 24px;
+    padding: 0 6px;
     border: 0;
-    border-radius: 8px;
-    background: var(--surface);
+    border-radius: var(--radius-sm);
+    background: var(--raised);
     color: var(--ink);
     font: inherit;
-    font-size: 15px;
-    font-weight: 700;
+    font-weight: 600;
     outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
+  /* Comes up over the picture under the pointer; the same menu as the right click. */
   .more {
     position: absolute;
-    right: 2px;
-    bottom: 2px;
-    width: 32px;
-    height: 32px;
+    right: 6px;
+    top: 6px;
+    width: 28px;
+    height: 28px;
+    padding: 0;
     border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--ghost);
+    border-radius: var(--radius-sm);
+    background: rgb(0 0 0 / 0.6);
+    color: #fff;
     display: grid;
     place-items: center;
     opacity: 0;
@@ -435,26 +459,13 @@
     opacity: 1;
   }
   .more:hover {
-    background: var(--surface);
-    color: var(--ink);
+    background: rgb(0 0 0 / 0.85);
   }
-  .menu {
+  .tile-menu {
     position: fixed;
     inset: auto;
-    margin: 0;
-    min-width: 220px;
-    padding: 6px;
-    border: 0;
-    border-radius: 20px;
-    background: var(--raised);
-    color: var(--ink);
-    box-shadow:
-      0 0 0 1px rgb(255 255 255 / 0.04),
-      0 14px 36px rgb(0 0 0 / 0.5);
-  }
-  .menu {
+    min-width: 172px;
     flex-direction: column;
-    gap: 2px;
     opacity: 0;
     transform: translateY(-4px);
     transition:
@@ -463,52 +474,18 @@
       display 140ms allow-discrete,
       overlay 140ms allow-discrete;
   }
-  .menu:popover-open {
+  .tile-menu:focus {
+    outline: none;
+  }
+  .tile-menu:popover-open {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
     opacity: 1;
     transform: none;
   }
   @starting-style {
-    .menu:popover-open {
+    .tile-menu:popover-open {
       opacity: 0;
       transform: translateY(-4px);
     }
-  }
-  .menu button {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 34px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 14px;
-    background: transparent;
-    color: var(--ink);
-    font-weight: 600;
-    text-align: left;
-  }
-  .menu button:disabled {
-    color: var(--muted);
-    cursor: default;
-  }
-  .menu button:hover:not(:disabled),
-  .menu button:focus-visible {
-    background: var(--menu-point);
-    outline: none;
-  }
-  .menu .danger {
-    color: var(--red);
-  }
-  .hint {
-    margin-left: auto;
-    font-size: 12px;
-    color: var(--ghost);
-  }
-  .sep {
-    height: 1px;
-    margin: 2px 8px;
-    background: var(--line);
   }
 </style>

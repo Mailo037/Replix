@@ -2,6 +2,7 @@
   import { api, type AppWindow, type Excluded } from "../lib/api";
   import { appChoice, appIcon } from "../lib/appIcons.svelte";
   import { t } from "../lib/i18n.svelte";
+  import { fade } from "../lib/motion";
   import { store } from "../lib/store.svelte";
   import Icon from "./Icon.svelte";
   import Select from "./Select.svelte";
@@ -34,24 +35,24 @@
   const free = $derived(apps.filter((a) => !s.excluded.some((e) => key(e.exe) === key(a.exe))));
 </script>
 
-<div class="panel group">
+<div class="set">
   {#each s.excluded as e (key(e.exe))}
     {@const icon = appIcon(e.path ?? apps.find((a) => key(a.exe) === key(e.exe))?.path ?? null)}
-    <div class="program">
+    <div class="program set-line" in:fade>
       {#if icon}
-        <span class="initial icon" aria-hidden="true"><img src={icon} alt="" /></span>
+        <span class="sign"><img src={icon} alt="" /></span>
       {:else}
-        <span class="initial" aria-hidden="true">{e.name.slice(0, 1).toUpperCase()}</span>
+        <span class="sign"><Icon name="app" /></span>
       {/if}
-      <span class="text"><span>{e.name}</span><span class="meta mono">{e.exe}</span></span>
-      <button type="button" class="btn ghost small" aria-label={t("Stop keeping {name} out", { name: e.name })} onclick={() => remove(e.exe)}>
+      <span class="set-text"><span>{e.name}</span><span class="meta mono">{e.exe}</span></span>
+      <button type="button" class="btn danger" aria-label={t("Stop keeping {name} out", { name: e.name })} onclick={() => remove(e.exe)}>
         {t("Remove")}
       </button>
     </div>
   {/each}
 
-  <div class="add-row">
-    <span class="plus" aria-hidden="true"><Icon name="shield" size={14} /></span>
+  <div class="add-row set-line">
+    <span class="sign"><Icon name="plus" /></span>
     <div class="add-select">
       <Select
         label={t("Keep a program out")}
@@ -72,59 +73,42 @@
 </div>
 
 <style>
-  .group {
-    display: flex;
-    flex-direction: column;
-  }
-  .program,
-  .add-row {
-    display: flex;
-    align-items: center;
+  .program {
     gap: 12px;
-    min-height: 48px;
-    padding: 8px 12px;
+    padding-block: 6px;
   }
-  .program + .program,
-  .program + .add-row {
-    border-top: 1px solid var(--line);
+  .program .btn {
+    margin-right: -8px;
+    padding: 0 8px;
   }
-  .text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    font-weight: 600;
-  }
-  .text .meta {
+  .set-text .meta {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .initial,
-  .plus {
-    width: 28px;
-    height: 28px;
+  .sign {
+    width: 20px;
     flex: none;
-    border-radius: 10px;
-    background: var(--surface);
-    color: var(--accent);
-    font-family: var(--mono);
-    font-size: 12.5px;
     display: grid;
     place-items: center;
+    color: var(--muted);
   }
-  .icon img {
-    width: 18px;
-    height: 18px;
+  .sign img {
+    width: 20px;
+    height: 20px;
+  }
+  .add-row {
+    gap: 2px;
   }
   /* Wide enough for the longest translation of its prompt; the note beside it gives way. */
   .add-select {
-    flex: 0 1 auto;
-    min-width: 260px;
+    flex: 0 0 auto;
     max-width: 360px;
   }
   .add-row .meta {
     min-width: 0;
+    margin-left: auto;
+    padding-left: 12px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

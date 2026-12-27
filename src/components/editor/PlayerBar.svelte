@@ -187,7 +187,7 @@
     position: relative;
     width: 100%;
     height: 5px;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     background: rgb(255 255 255 / 0.28);
     overflow: hidden;
     transition: height 120ms ease;
@@ -224,7 +224,7 @@
     height: 4px;
     margin-left: -2px;
     border-radius: 50%;
-    background: var(--lavender);
+    background: var(--mark);
     pointer-events: none;
   }
   .knob-track {
@@ -253,9 +253,9 @@
     bottom: calc(100% + 6px);
     transform: translateX(-50%);
     padding: 2px 7px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     background: rgb(0 0 0 / 0.75);
-    font-size: 11.5px;
+    font-size: 12px;
     white-space: nowrap;
     pointer-events: none;
   }
@@ -271,7 +271,7 @@
     display: grid;
     place-items: center;
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--radius);
     background: transparent;
     color: #fff;
   }
@@ -284,11 +284,11 @@
     cursor: default;
   }
   .ctl.on {
-    color: var(--lavender);
+    color: var(--mark);
   }
   .clock {
     padding: 0 10px;
-    font-size: 12.5px;
+    font-size: 12px;
     color: rgb(255 255 255 / 0.7);
     white-space: nowrap;
   }

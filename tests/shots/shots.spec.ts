@@ -193,9 +193,16 @@ async function open(page: Page, overrides: Partial<Settings> = {}) {
   await page.goto("/");
 }
 
+async function mediaReady(page: Page) {
+  // The clip and its filmstrip take a moment to load; a shot before that shows a black player.
+  await page.waitForLoadState("networkidle");
+  await page.waitForFunction(() => [...document.querySelectorAll("video")].every((v) => v.readyState >= 2 && !v.seeking));
+}
+
 async function shoot(page: Page, name: string) {
   // Pictures and fonts settle before the shot.
   await page.evaluate(() => document.fonts.ready);
+  await mediaReady(page);
   await page.waitForTimeout(600);
   await page.screenshot({ path: join(OUT, `${name}.png`) });
 }
@@ -206,6 +213,7 @@ async function openEditor(page: Page, vertical: boolean) {
   await open(page);
   await page.getByRole("button", { name: "Open Last-lap overtake" }).click();
   await expect(page.locator(".clock")).toContainText("/ 0:30.0");
+  await mediaReady(page);
   // The playhead in the first part.
   await page.locator("body").click({ position: { x: 5, y: 400 } });
   for (let i = 0; i < 5; i++) await page.keyboard.press("Control+ArrowRight");

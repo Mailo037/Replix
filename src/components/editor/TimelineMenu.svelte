@@ -7,6 +7,7 @@
   import { nextSpeed, speedAt, speedLabel } from "../../lib/editor/timeline";
   import { position } from "../../lib/format";
   import { t } from "../../lib/i18n.svelte";
+  import { pop } from "../../lib/motion";
   import { share } from "../../lib/share";
   import { store } from "../../lib/store.svelte";
   import { programKey, withDefault } from "../../lib/trackDefaults";
@@ -54,6 +55,8 @@
   });
 
   const part = $derived(at === null ? null : ed.partAt(at));
+  /** Opened on the picture's lane or the ruler: the menu is about the clip at that time. */
+  const own = $derived(track === null && text === null);
   const marker = $derived(at === null ? undefined : ed.markerNear(at));
   const partSpeed = $derived(part ? speedAt(ed.speeds, (part.start + part.end) / 2) : 1);
   const edit = $derived(track === null ? undefined : ed.edits[track]);
@@ -130,106 +133,115 @@
   }
 </script>
 
+{#snippet split(time: number)}
+  <button type="button" class="menu-row" role="menuitem" aria-label={t("Split here")} aria-keyshortcuts="S" disabled={!ed.canSplit(time)} onclick={run(() => ed.splitHere(time))}>
+    <Icon name="scissors" size={16} />{t("Split")}<span class="menu-note">S</span>
+  </button>
+{/snippet}
+
+<!-- One or two words each: the menu's name says what they are about, a track, a text or the
+     clip at the time under the pointer. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
-  class="timeline-menu"
+  class="timeline-menu menu"
   role="menu"
   tabindex="-1"
-  aria-label={at !== null ? t("At {time}", { time: position(at) }) : name}
+  aria-label={own && at !== null ? t("At {time}", { time: position(at) }) : text !== null ? (ed.texts[text]?.text ?? t("Text")) : name}
   bind:this={menu}
   style:left="{left}px"
   style:top="{top}px"
   use:outside={onclose}
+  transition:pop
   onkeydown={onKey}
 >
-  {#if at !== null}
-    <span class="heading mono" aria-hidden="true">{position(at)}</span>
-    <button
-      type="button"
-      role="menuitem"
-      onclick={run(() => {
-        ed.seek(at);
-        ed.play();
-      })}
-    >
-      <Icon name="play" size={16} />{t("Play from here")}
-    </button>
-    <button type="button" role="menuitem" disabled={!ed.canSplit(at)} onclick={run(() => ed.splitHere(at))}>
-      <Icon name="scissors" size={16} />{t("Split here")}<span class="key">S</span>
-    </button>
-    {#if part?.removed}
-      <button type="button" role="menuitem" onclick={run(togglePart)}>
-        <Icon name="restore" size={16} />{t("Put this part back")}<span class="key">Del</span>
+  {#if track !== null && edit}
+    <span class="menu-head" aria-hidden="true">{name}</span>
+    {#if at !== null}
+      {#if part && !part.removed}
+        <button type="button" class="menu-row" role="menuitem" onclick={run(() => ed.silenceTrack(track, part, !silentHere))}>
+          <Icon name={silentHere ? "speaker" : "mute"} size={16} />{silentHere ? t("Put back") : t("Silence here")}
+        </button>
+      {/if}
+      <button type="button" class="menu-row" role="menuitem" onclick={run(() => ed.setTrackStart(track, at))}>
+        <Icon name="chevronRight" size={16} />{t("Start here")}
       </button>
-    {:else}
-      <button type="button" role="menuitem" disabled={!part || ed.kept.length < 2} onclick={run(togglePart)}>
-        <Icon name="trash" size={16} />{t("Remove this part")}<span class="key">Del</span>
+      <button type="button" class="menu-row" role="menuitem" onclick={run(() => ed.setTrackEnd(track, at))}>
+        <Icon name="back" size={16} />{t("End here")}
       </button>
+      {@render split(at)}
+      <span class="menu-gap" role="separator"></span>
     {/if}
-    <button type="button" role="menuitem" disabled={!part || part.removed} onclick={run(() => ed.cycleSpeed(at))}>
-      <Icon name="gauge" size={16} />{t("Play this part at {speed}", { speed: speedLabel(nextSpeed(partSpeed)) })}
+    <button type="button" class="menu-row" role="menuitem" aria-label={edit.enabled ? t("Mute {name}", { name }) : t("Unmute {name}", { name })} onclick={run(() => (edit.enabled = !edit.enabled))}>
+      <Icon name={edit.enabled ? "mute" : "speaker"} size={16} />{edit.enabled ? t("Mute") : t("Unmute")}
     </button>
-    <button type="button" role="menuitem" onclick={run(() => ed.setStart(at))}>
-      <Icon name="chevronRight" size={16} />{t("Start the clip here")}<span class="key">I</span>
+    <button type="button" class="menu-row" role="menuitem" onclick={run(extract)}>
+      <Icon name="export" size={16} />{t("Save audio")}
     </button>
-    <button type="button" role="menuitem" onclick={run(() => ed.setEnd(at))}>
-      <Icon name="back" size={16} />{t("End the clip here")}<span class="key">O</span>
+    <button type="button" class="menu-row" role="menuitem" onclick={run(keepAsDefault)}>
+      <Icon name="settings" size={16} />{t("Set as default")}
     </button>
-    <span class="sep" role="separator"></span>
-    <button type="button" role="menuitem" onclick={run(() => ed.toggleMarker(at))}>
-      <Icon name="flag" size={16} />{marker ? t("Remove the marker here") : t("Mark this moment")}<span class="key">M</span>
-    </button>
-    {#if text === null}
-      <button type="button" role="menuitem" onclick={run(() => ed.addText(t("Your text"), at))}>
-        <Icon name="text" size={16} />{t("Add text here")}
-      </button>
-    {/if}
-    <button type="button" role="menuitem" onclick={run(saveFrame)}>
-      <Icon name="camera" size={16} />{t("Save this frame as a screenshot")}
+    <span class="menu-gap" role="separator"></span>
+    <button type="button" class="menu-row danger" role="menuitem" onclick={run(removeTrack)}>
+      <Icon name="trash" size={16} />{t("Remove")}
     </button>
   {/if}
 
   {#if text !== null && ed.texts[text]}
-    <span class="sep" role="separator"></span>
-    <span class="heading" aria-hidden="true">{ed.texts[text].text}</span>
-    <button type="button" role="menuitem" onclick={run(() => (ed.selectedText = text))}>
+    <span class="menu-head" aria-hidden="true">{ed.texts[text].text}</span>
+    <button type="button" class="menu-row" role="menuitem" onclick={run(() => (ed.selectedText = text))}>
       <Icon name="edit" size={16} />{t("Edit text")}
     </button>
-    <button type="button" role="menuitem" class="danger" onclick={run(() => ed.removeText(text))}>
-      <Icon name="trash" size={16} />{t("Remove text")}
+    {#if at !== null}{@render split(at)}{/if}
+    <span class="menu-gap" role="separator"></span>
+    <button type="button" class="menu-row danger" role="menuitem" onclick={run(() => ed.removeText(text))}>
+      <Icon name="trash" size={16} />{t("Remove")}
     </button>
   {/if}
 
-  {#if track !== null && edit}
-    {#if at !== null}<span class="sep" role="separator"></span>{/if}
-    <span class="heading" aria-hidden="true">{name}</span>
-    {#if part && !part.removed}
-      <button type="button" role="menuitem" onclick={run(() => ed.silenceTrack(track, part, !silentHere))}>
-        <Icon name={silentHere ? "speaker" : "mute"} size={16} />{silentHere
-          ? t("Bring {name} back in this part", { name })
-          : t("Silence {name} in this part", { name })}
+  <!-- On a track or a text the menu is about that; of the clip's own entries only the split
+       stays, as it makes the parts a track is silenced in. The rest is on the lane above. -->
+  {#if at !== null && own}
+    <button type="button" class="menu-row" role="menuitem" aria-label={t("Play from here")} onclick={run(() => { ed.seek(at); ed.play(); })}>
+      <Icon name="play" size={16} />{t("Play")}<span class="menu-note">{position(at)}</span>
+    </button>
+    <button
+      type="button"
+      class="menu-row"
+      role="menuitem"
+      aria-label={t("Play this part at {speed}", { speed: speedLabel(nextSpeed(partSpeed)) })}
+      disabled={!part || part.removed}
+      onclick={run(() => ed.cycleSpeed(at))}
+    >
+      <Icon name="gauge" size={16} />{speedLabel(nextSpeed(partSpeed))}
+    </button>
+    <span class="menu-gap" role="separator"></span>
+    {@render split(at)}
+    <button type="button" class="menu-row" role="menuitem" aria-keyshortcuts="I" onclick={run(() => ed.setStart(at))}>
+      <Icon name="chevronRight" size={16} />{t("Start here")}<span class="menu-note">I</span>
+    </button>
+    <button type="button" class="menu-row" role="menuitem" aria-keyshortcuts="O" onclick={run(() => ed.setEnd(at))}>
+      <Icon name="back" size={16} />{t("End here")}<span class="menu-note">O</span>
+    </button>
+    <span class="menu-gap" role="separator"></span>
+    <button type="button" class="menu-row" role="menuitem" aria-keyshortcuts="M" onclick={run(() => ed.toggleMarker(at))}>
+      <Icon name="flag" size={16} filled={!!marker} />{marker ? t("Unmark") : t("Mark")}<span class="menu-note">M</span>
+    </button>
+    <button type="button" class="menu-row" role="menuitem" onclick={run(() => ed.addText(t("Your text"), at))}>
+      <Icon name="text" size={16} />{t("Text")}
+    </button>
+    <button type="button" class="menu-row" role="menuitem" onclick={run(saveFrame)}>
+      <Icon name="camera" size={16} />{t("Screenshot")}
+    </button>
+    <span class="menu-gap" role="separator"></span>
+    {#if part?.removed}
+      <button type="button" class="menu-row" role="menuitem" aria-keyshortcuts="Delete" onclick={run(togglePart)}>
+        <Icon name="restore" size={16} />{t("Put back")}<span class="menu-note">Del</span>
+      </button>
+    {:else}
+      <button type="button" class="menu-row danger" role="menuitem" aria-keyshortcuts="Delete" disabled={!part || ed.kept.length < 2} onclick={run(togglePart)}>
+        <Icon name="trash" size={16} />{t("Remove")}<span class="menu-note">Del</span>
       </button>
     {/if}
-    {#if at !== null}
-      <button type="button" role="menuitem" onclick={run(() => ed.setTrackStart(track, at))}>
-        <Icon name="chevronRight" size={16} />{t("{name} starts here", { name })}
-      </button>
-      <button type="button" role="menuitem" onclick={run(() => ed.setTrackEnd(track, at))}>
-        <Icon name="back" size={16} />{t("{name} ends here", { name })}
-      </button>
-    {/if}
-    <button type="button" role="menuitem" onclick={run(() => (edit.enabled = !edit.enabled))}>
-      <Icon name={edit.enabled ? "mute" : "speaker"} size={16} />{edit.enabled ? t("Mute {name}", { name }) : t("Unmute {name}", { name })}
-    </button>
-    <button type="button" role="menuitem" onclick={run(extract)}>
-      <Icon name="export" size={16} />{t("Save as audio file")}
-    </button>
-    <button type="button" role="menuitem" onclick={run(keepAsDefault)}>
-      <Icon name="speaker" size={16} />{t("Use as default for new clips")}
-    </button>
-    <button type="button" role="menuitem" class="danger" onclick={run(removeTrack)}>
-      <Icon name="trash" size={16} />{t("Remove track")}
-    </button>
   {/if}
 </div>
 
@@ -237,77 +249,12 @@
   .timeline-menu {
     position: fixed;
     z-index: 50;
-    min-width: 240px;
-    max-width: 340px;
+    min-width: 160px;
+    max-width: 240px;
     max-height: calc(100vh - 16px);
     overflow-y: auto;
-    padding: 6px;
-    border-radius: 20px;
-    background: var(--raised);
-    box-shadow:
-      0 0 0 1px rgb(255 255 255 / 0.04),
-      0 14px 36px rgb(0 0 0 / 0.5);
     display: flex;
     flex-direction: column;
-    gap: 1px;
     outline: none;
-  }
-  .heading {
-    padding: 4px 12px 2px;
-    font-size: 11.5px;
-    font-weight: 700;
-    color: var(--ghost);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  button {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 32px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 14px;
-    background: transparent;
-    color: var(--ink);
-    font-weight: 600;
-    text-align: left;
-    white-space: nowrap;
-  }
-  button:hover:not(:disabled),
-  button:focus-visible {
-    background: var(--menu-point);
-    outline: none;
-  }
-  button:hover:not(:disabled) :global(svg),
-  button:focus-visible :global(svg) {
-    color: var(--ink);
-  }
-  button:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  button :global(svg) {
-    flex: none;
-    color: var(--muted);
-  }
-  .danger,
-  .danger :global(svg) {
-    color: var(--red);
-  }
-  .key {
-    margin-left: auto;
-    padding-left: 18px;
-    font-size: 11.5px;
-    font-weight: 600;
-    color: var(--ghost);
-  }
-  .sep {
-    flex: none;
-    height: 1px;
-    margin: 4px 8px;
-    background: var(--line);
   }
 </style>

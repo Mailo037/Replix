@@ -22,7 +22,7 @@ describe("format", () => {
   });
 
   it("picks dark text on a light accent and white on a dark one", () => {
-    expect(onColor("#C5F26B")).toBe("#17111f");
+    expect(onColor("#C5F26B")).toBe("#121214");
     expect(onColor("#1d1030")).toBe("#ffffff");
   });
 });

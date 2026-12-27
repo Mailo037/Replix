@@ -4,6 +4,7 @@
   import { endsWithExe } from "../lib/platform";
   import { lengthLabel } from "../lib/format";
   import { t } from "../lib/i18n.svelte";
+  import { fade } from "../lib/motion";
   import { store } from "../lib/store.svelte";
   import Icon from "./Icon.svelte";
   import Segmented from "./Segmented.svelte";
@@ -59,7 +60,7 @@
       p.quality !== null && t("{quality} quality", { quality: qualityLabel[p.quality] }),
       p.recordMic !== null && (p.recordMic ? t("Mic on") : t("Mic off")),
     ].filter(Boolean);
-    return parts.length ? parts.join(" · ") : t("Recorded with the settings above");
+    return parts.length ? parts.join(" · ") : t("Default");
   }
 
   /** Where a program lives, for its icon: as added, else from a running window or a recorded track. */
@@ -76,59 +77,61 @@
   const free = $derived(apps.filter((a) => !s.profiles.some((p) => key(p.exe) === key(a.exe))));
 </script>
 
-<div class="panel group">
+<div class="set">
   {#each s.profiles as p (key(p.exe))}
     {@const expanded = open === key(p.exe)}
     {@const icon = appIcon(pathOf(p))}
-    <div class="profile">
-      <button type="button" class="head" aria-expanded={expanded} onclick={() => (open = expanded ? null : key(p.exe))}>
+    <div class="profile" class:open={expanded} class:set-whole={expanded}>
+      <button type="button" class="head set-line" aria-expanded={expanded} onclick={() => (open = expanded ? null : key(p.exe))}>
         {#if icon}
-          <span class="initial icon" class:off={p.ignore} aria-hidden="true"><img src={icon} alt="" /></span>
+          <span class="sign" class:off={p.ignore}><img src={icon} alt="" /></span>
         {:else}
-          <span class="initial" class:off={p.ignore} aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>
+          <span class="sign" class:off={p.ignore}><Icon name="app" /></span>
         {/if}
-        <span class="text"><span>{p.name}</span><span class="meta">{summary(p)}</span></span>
+        <span class="set-text"><span>{p.name}</span><span class="meta">{summary(p)}</span></span>
         <Icon name={expanded ? "chevronUp" : "chevronDown"} size={16} />
       </button>
       {#if expanded}
-        <div class="body">
-          <div class="line">
-            <span class="text"><span>{t("Record {name}", { name: p.name })}</span><span class="meta">{t("Off: Replix leaves it alone, even when it looks like a game")}</span></span>
+        <div class="body set" in:fade>
+          <div class="set-row set-wide">
+            <span class="set-text"><span>{t("Record {name}", { name: p.name })}</span><span class="meta">{t("Off: Replix leaves it alone, even when it looks like a game")}</span></span>
             <Switch checked={!p.ignore} label={t("Record {name}", { name: p.name })} onchange={(v) => change(p.exe, { ignore: !v })} />
           </div>
           {#if !p.ignore}
-            <div class="field">
-              <span class="label">{t("Clip length")}</span>
+            <div class="set-row set-wide">
+              <span class="set-text">{t("Clip length")}</span>
               <Segmented
+                well
                 label={t("Clip length")}
                 value={p.bufferSeconds ?? SAME}
                 options={[same, ...[15, 30, 60, 120, 300].map((n) => ({ value: n, label: lengthLabel(n) }))]}
                 onchange={(v) => change(p.exe, { bufferSeconds: v === SAME ? null : Number(v) })}
               />
             </div>
-            <div class="two">
-              <div class="field">
-                <span class="label">{t("Frame rate")}</span>
-                <Segmented
-                  label={t("Frame rate")}
-                  value={p.fps ?? SAME}
-                  options={[same, ...[30, 60, 120].map((n) => ({ value: n, label: `${n}` }))]}
-                  onchange={(v) => change(p.exe, { fps: v === SAME ? null : Number(v) })}
-                />
-              </div>
-              <div class="field">
-                <span class="label">{t("Quality")}</span>
-                <Segmented
-                  label={t("Quality")}
-                  value={p.quality ?? SAME}
-                  options={[same, ...(["low", "medium", "high"] as const).map((q) => ({ value: q, label: qualityLabel[q] }))]}
-                  onchange={(v) => change(p.exe, { quality: v === SAME ? null : (v as Quality) })}
-                />
-              </div>
-            </div>
-            <div class="field">
-              <span class="label">{t("Microphone")}</span>
+            <div class="set-row">
+              <span class="set-text">{t("Frame rate")}</span>
               <Segmented
+                well
+                label={t("Frame rate")}
+                value={p.fps ?? SAME}
+                options={[same, ...[30, 60, 120].map((n) => ({ value: n, label: `${n}` }))]}
+                onchange={(v) => change(p.exe, { fps: v === SAME ? null : Number(v) })}
+              />
+            </div>
+            <div class="set-row">
+              <span class="set-text">{t("Quality")}</span>
+              <Segmented
+                well
+                label={t("Quality")}
+                value={p.quality ?? SAME}
+                options={[same, ...(["low", "medium", "high"] as const).map((q) => ({ value: q, label: qualityLabel[q] }))]}
+                onchange={(v) => change(p.exe, { quality: v === SAME ? null : (v as Quality) })}
+              />
+            </div>
+            <div class="set-row">
+              <span class="set-text">{t("Microphone")}</span>
+              <Segmented
+                well
                 label={t("Microphone")}
                 value={p.recordMic === null ? SAME : p.recordMic ? "on" : "off"}
                 options={[same, { value: "on", label: t("On") }, { value: "off", label: t("Off") }]}
@@ -136,17 +139,17 @@
               />
             </div>
           {/if}
-          <div class="foot">
+          <div class="foot set-whole">
             <span class="meta mono">{p.exe}</span>
-            <button type="button" class="btn ghost small" onclick={() => remove(p.exe)}>{t("Remove")}</button>
+            <button type="button" class="btn danger" onclick={() => remove(p.exe)}>{t("Remove")}</button>
           </div>
         </div>
       {/if}
     </div>
   {/each}
 
-  <div class="add-row">
-    <span class="plus" aria-hidden="true"><Icon name="plus" size={14} /></span>
+  <div class="add-row set-line">
+    <span class="sign"><Icon name="plus" /></span>
     <div class="add-select">
       <Select
         label={t("Add a game or app")}
@@ -167,100 +170,68 @@
 </div>
 
 <style>
-  .group {
-    display: flex;
-    flex-direction: column;
-  }
-  .profile + .profile,
-  .profile + .add-row {
-    border-top: 1px solid var(--line);
-  }
-  .head {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 48px;
-    padding: 8px 12px;
-    border: 0;
-    border-radius: 20px;
-    background: transparent;
-    color: var(--muted);
-    text-align: left;
-  }
-  .head:hover,
-  .head .text > span:first-child {
-    color: var(--ink);
-  }
-  .text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .initial,
-  .plus {
-    width: 28px;
-    height: 28px;
+  .sign {
+    width: 20px;
     flex: none;
-    border-radius: 10px;
-    background: var(--surface);
-    color: var(--accent);
-    font-family: var(--mono);
-    font-size: 12.5px;
     display: grid;
     place-items: center;
+    color: var(--muted);
   }
-  .initial.off {
-    color: var(--ghost);
-  }
-  .icon img {
-    width: 18px;
-    height: 18px;
+  .sign img {
+    width: 20px;
+    height: 20px;
   }
   /* A program Replix leaves alone looks switched off. */
-  .icon.off img {
+  .sign.off {
     filter: grayscale(1);
     opacity: 0.5;
   }
+  .head {
+    width: calc(100% + 24px);
+    gap: 12px;
+    padding-block: 6px;
+    border: 0;
+    color: var(--ghost);
+    text-align: left;
+  }
+  .head:not(:hover) {
+    background: transparent;
+  }
+  /* The open one is lifted off the page with all that belongs to it. */
+  .profile {
+    margin: 0 -12px;
+    padding: 0 12px;
+    border-radius: var(--radius);
+    transition: background-color 160ms ease;
+  }
+  .profile.open {
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+  .head .set-text > span:first-child {
+    color: var(--ink);
+  }
+  .set-text {
+    flex-basis: 120px;
+  }
   .body {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 4px 12px 12px 52px;
-    animation: open 180ms var(--travel);
+    padding: 0 0 8px 32px;
   }
-  @keyframes open {
-    from {
-      opacity: 0;
-      transform: translateY(-4px);
+  /* Two abreast, its columns end where the page's own do, though they start further in. */
+  @container settings (min-width: 1000px) {
+    .body.set {
+      grid-template-columns: minmax(0, calc(50% - 40px)) minmax(0, 1fr);
     }
-  }
-  .line {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-  }
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-  }
-  .label {
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .two {
-    display: grid;
-    grid-template-columns: 1fr 1.4fr;
-    gap: 8px;
   }
   .foot {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    min-height: 40px;
+  }
+  .foot .btn {
+    margin-right: -8px;
+    padding: 0 8px;
   }
   .foot .mono {
     overflow: hidden;
@@ -268,27 +239,19 @@
     white-space: nowrap;
   }
   .add-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 48px;
-    padding: 8px 12px;
+    gap: 2px;
   }
   /* Wide enough for the longest translation of its prompt; the note beside it gives way. */
   .add-select {
-    flex: 0 1 auto;
-    min-width: 260px;
+    flex: 0 0 auto;
     max-width: 360px;
   }
   .add-row .meta {
     min-width: 0;
+    margin-left: auto;
+    padding-left: 12px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .body {
-      animation: none;
-    }
   }
 </style>

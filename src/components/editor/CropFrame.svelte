@@ -59,64 +59,65 @@
   {#each ["nw", "ne", "sw", "se"] as const as c (c)}
     <span class="corner {c}" role="presentation" onpointerdown={(e) => resize(c, e)}></span>
   {/each}
-  <span class="crop-label mono">9:16</span>
 </button>
 
 <style>
   .shade {
     position: absolute;
-    background: rgb(10 10 9 / 0.8);
+    background: color-mix(in srgb, var(--canvas) 78%, transparent);
     pointer-events: none;
   }
   .crop {
     position: absolute;
     padding: 0;
-    border: 2px solid var(--accent);
-    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    border-radius: var(--radius-sm);
     background: transparent;
     cursor: grab;
     touch-action: none;
   }
+  .crop:focus-visible {
+    outline-offset: -4px;
+  }
   .crop:active {
     cursor: grabbing;
   }
+  /* The corners of a viewfinder, as in the screenshot icon. The target is larger than the line. */
   .corner {
     position: absolute;
-    width: 14px;
-    height: 14px;
-    border-radius: 4px;
-    background: var(--accent);
+    width: 28px;
+    height: 28px;
     touch-action: none;
   }
+  .corner::after {
+    content: "";
+    position: absolute;
+    inset: 0 8px 8px 0;
+    border: solid var(--accent);
+    border-width: 4px 0 0 4px;
+    border-radius: var(--radius-sm) 0 0 0;
+  }
   .corner.nw {
-    top: -7px;
-    left: -7px;
+    top: -1px;
+    left: -1px;
     cursor: nwse-resize;
   }
   .corner.se {
-    bottom: -7px;
-    right: -7px;
+    bottom: -1px;
+    right: -1px;
+    transform: rotate(180deg);
     cursor: nwse-resize;
   }
   .corner.ne {
-    top: -7px;
-    right: -7px;
+    top: -1px;
+    right: -1px;
+    transform: rotate(90deg);
     cursor: nesw-resize;
   }
   .corner.sw {
-    bottom: -7px;
-    left: -7px;
+    bottom: -1px;
+    left: -1px;
+    transform: rotate(-90deg);
     cursor: nesw-resize;
-  }
-  .crop-label {
-    position: absolute;
-    top: 8px;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 2px 6px;
-    border-radius: 8px;
-    background: var(--accent);
-    color: var(--on-accent);
-    font-size: 11px;
   }
 </style>

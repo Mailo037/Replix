@@ -79,8 +79,8 @@
     user-select: none;
   }
   .text.selected {
-    outline: 2px dashed var(--pink);
+    outline: 2px dashed var(--mark);
     outline-offset: 2px;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
   }
 </style>

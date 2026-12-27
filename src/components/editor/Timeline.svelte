@@ -11,9 +11,9 @@
   import VideoLane from "./VideoLane.svelte";
 
   /** Audio tracks shown at once until the timeline is dragged taller or shorter; more scroll. */
-  const MAX_ROWS = 3;
+  const MAX_ROWS = 4;
   /** An audio row's height with the gap below it. */
-  const ROW = 45;
+  const ROW = 40;
   /** How tall the audio tracks may grow before they scroll, as last dragged; kept for next time. */
   const ROWS_KEY = "replix.editor.rowsHeight";
 
@@ -158,7 +158,7 @@
       <VideoLane {ed} />
       {@render lanes?.()}
 
-      <div class="audio-rows scroll" bind:this={rows} style:max-height="min({rowsHeight}px, max({ROW - 4}px, 100vh - 400px))">
+      <div class="audio-rows scroll" bind:this={rows} style:max-height="min({rowsHeight}px, max({ROW - 4}px, 100vh - 350px))">
         {#each data.tracks as track, i (i)}
           {#if ed.edits[i] && !ed.edits[i].removed}
             <TrackRow {ed} {i} {track} />
@@ -168,7 +168,7 @@
       {#if ed.removedTracks}
         <div class="row removed-row">
           <span class="head"></span>
-          <button type="button" class="btn ghost small" onclick={restoreTracks}>
+          <button type="button" class="btn ghost" onclick={restoreTracks}>
             {t("{n} removed tracks · Bring back", { n: ed.removedTracks })}
           </button>
         </div>
@@ -205,12 +205,10 @@
     flex: none;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px 12px 12px;
-    border-radius: 24px;
-    background: var(--overlay);
+    gap: 2px;
+    padding: 6px var(--edge) 12px;
   }
-  /* Along the timeline's top edge; the pill shows where to grab. */
+  /* Along the timeline's top edge; the short line shows where to grab. */
   .grip {
     position: absolute;
     top: -6px;
@@ -228,20 +226,19 @@
   .grip::after {
     content: "";
     position: absolute;
-    top: 8px;
+    top: 6px;
     left: 50%;
     width: 36px;
-    height: 4px;
-    margin-left: -18px;
-    border-radius: 2px;
-    background: var(--line);
-    transition: background-color 140ms ease, width 140ms ease, margin-left 140ms ease;
+    height: 3px;
+    border-radius: var(--radius-sm);
+    background: var(--hover);
+    transform: translateX(-50%);
+    transition: background-color 140ms ease, width 140ms ease;
   }
   .grip:hover::after,
   .grip:focus-visible::after,
   .grip:active::after {
     width: 56px;
-    margin-left: -28px;
     background: var(--accent);
   }
 
@@ -249,7 +246,7 @@
      lanes live in components of their own and share these. Kept weak, so a lane's own
      rules always win over them. */
   .tracks {
-    --head: 168px;
+    --head: 160px;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -258,37 +255,40 @@
   :where(.tracks) :global(.row) {
     display: grid;
     grid-template-columns: var(--head) 1fr;
-    gap: 10px;
+    gap: 12px;
     align-items: stretch;
   }
   :where(.tracks) :global(.head) {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
   }
   :where(.tracks) :global(.kind) {
     width: 28px;
     height: 28px;
     flex: none;
+    /* The sign itself stands on the page's edge, like the tools above it. */
+    margin-left: -6px;
     display: grid;
     place-items: center;
     border: 0;
-    border-radius: 10px;
-    background: var(--surface);
-    color: var(--accent);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--muted);
   }
   :where(.tracks) :global(.name) {
-    font-size: 13px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   :where(.tracks) :global(.lane) {
     position: relative;
-    border-radius: 10px;
-    background: var(--black);
+    border-radius: var(--radius-sm);
+    background: var(--overlay);
     cursor: pointer;
     touch-action: none;
   }
@@ -309,7 +309,7 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: calc(var(--head) + 10px);
+    left: calc(var(--head) + 12px);
     right: 0;
     pointer-events: none;
   }
@@ -317,20 +317,24 @@
     position: absolute;
     top: 20px;
     bottom: 0;
-    background: rgb(10 10 9 / 0.66);
+    background: color-mix(in srgb, var(--canvas) 72%, transparent);
   }
   .cut {
     position: absolute;
     top: 20px;
     bottom: 0;
-    background: repeating-linear-gradient(-45deg, rgb(10 10 9 / 0.8) 0 5px, rgb(10 10 9 / 0.55) 5px 10px);
+    background: repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--canvas) 88%, transparent) 0 5px,
+      color-mix(in srgb, var(--canvas) 66%, transparent) 5px 10px
+    );
   }
   .marker-line {
     position: absolute;
     top: 20px;
     bottom: 0;
     width: 0;
-    border-left: 1px dashed var(--lavender);
+    border-left: 1px dashed var(--mark);
     opacity: 0.7;
   }
   /* Move a separate layer so the line and cap do not leave paint trails over the ruler. */
@@ -357,14 +361,14 @@
     position: absolute;
     z-index: 1;
     top: 0;
-    left: -5px;
-    width: 10px;
-    height: 10px;
-    border-radius: 3px 3px 50% 50%;
+    left: -4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
     background: #fff;
   }
   .none {
     margin: 4px 0 0;
-    padding-left: calc(var(--head, 168px) + 10px);
+    padding-left: calc(160px + 12px);
   }
 </style>

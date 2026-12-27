@@ -113,12 +113,10 @@
     transition: background-color 160ms ease, color 160ms ease;
   }
   .mute:hover {
-    background: var(--hover);
+    background: var(--surface);
+    color: var(--ink);
   }
-  .off .mute {
-    background: transparent;
-    color: var(--ghost);
-  }
+  .off .mute,
   .off .name {
     color: var(--ghost);
   }
@@ -133,15 +131,18 @@
     height: 18px;
     object-fit: contain;
   }
+  .off .app-icon {
+    filter: grayscale(1);
+  }
   .audio-lane {
-    height: 38px;
+    height: 36px;
     overflow: hidden;
   }
   .track-dim {
     position: absolute;
     top: 0;
     bottom: 0;
-    background: rgb(10 10 9 / 0.7);
+    background: color-mix(in srgb, var(--canvas) 76%, transparent);
     pointer-events: none;
   }
   /* Taken out of this track alone: hatched, with the mute sign where there is room. */
@@ -152,7 +153,11 @@
     display: grid;
     place-items: center;
     overflow: hidden;
-    background: repeating-linear-gradient(-45deg, rgb(10 10 9 / 0.82) 0 5px, rgb(10 10 9 / 0.55) 5px 10px);
+    background: repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--canvas) 88%, transparent) 0 5px,
+      color-mix(in srgb, var(--canvas) 66%, transparent) 5px 10px
+    );
     color: var(--ghost);
     pointer-events: none;
   }
@@ -161,19 +166,19 @@
     top: 0;
     bottom: 0;
     z-index: 2;
-    width: 6px;
+    width: 5px;
     padding: 0;
     border: 0;
-    border-radius: 6px 0 0 6px;
-    background: var(--lavender);
+    border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+    background: var(--mark);
     opacity: 0;
     cursor: ew-resize;
     touch-action: none;
     transition: opacity 140ms ease;
   }
   .track-handle.end {
-    margin-left: -6px;
-    border-radius: 0 6px 6px 0;
+    margin-left: -5px;
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   }
   .audio-lane:hover .track-handle,
   .track-handle.set,

@@ -7,11 +7,12 @@ use std::time::Duration;
 /// A capture that ran this long counts as having worked; the next failure starts afresh.
 pub(super) const HEALTHY: Duration = Duration::from_secs(60);
 /// A capture that failed sooner than this, with its target still there, failed to start.
-const EARLY: Duration = Duration::from_secs(20);
+pub(super) const EARLY: Duration = Duration::from_secs(20);
 /// Early failures after which an encoder is passed over until Replix restarts.
 const STRIKES: u32 = 2;
-/// The waits before trying again, failure after failure.
-const WAITS: [u64; 5] = [5, 10, 20, 40, 60];
+/// The waits before trying again, failure after failure. Short: nothing can be clipped
+/// meanwhile.
+const WAITS: [u64; 5] = [1, 2, 5, 10, 15];
 
 #[derive(Default)]
 pub(super) struct Health {
@@ -56,17 +57,17 @@ mod tests {
     #[test]
     fn waits_grow_with_each_failure_and_reset_after_a_good_run() {
         let mut h = Health::default();
-        assert_eq!(h.wait(), Duration::from_secs(5));
+        assert_eq!(h.wait(), Duration::from_secs(1));
         for _ in 0..3 {
             h.failed("nvenc", Duration::from_secs(300), true);
         }
-        assert_eq!(h.wait(), Duration::from_secs(20));
+        assert_eq!(h.wait(), Duration::from_secs(5));
         for _ in 0..10 {
             h.failed("nvenc", Duration::from_secs(300), true);
         }
-        assert_eq!(h.wait(), Duration::from_secs(60), "capped");
+        assert_eq!(h.wait(), Duration::from_secs(15), "capped");
         h.ran_well("nvenc");
-        assert_eq!(h.wait(), Duration::from_secs(5));
+        assert_eq!(h.wait(), Duration::from_secs(1));
     }
 
     #[test]

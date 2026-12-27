@@ -471,13 +471,15 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 12px;
   }
   .failure {
     margin: auto;
+    padding: var(--edge);
     text-align: center;
   }
   .failure h2 {
-    font-size: 14px;
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 600;
   }
 </style>

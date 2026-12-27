@@ -65,7 +65,7 @@
     appearance: none;
     display: block;
     width: 100%;
-    height: 22px;
+    height: 20px;
     margin: 0;
     background: transparent;
     cursor: pointer;
@@ -74,23 +74,22 @@
     outline: none;
   }
   .slider::-webkit-slider-runnable-track {
-    height: 6px;
-    border-radius: 3px;
-    background: linear-gradient(to right, var(--accent) var(--fill), var(--black) var(--fill));
+    height: 4px;
+    border-radius: var(--radius-sm);
+    background: linear-gradient(to right, var(--accent) var(--fill), var(--hover) var(--fill));
   }
   .slider::-webkit-slider-thumb {
     appearance: none;
-    width: 16px;
-    height: 16px;
-    margin-top: -5px;
+    width: 12px;
+    height: 12px;
+    margin-top: -4px;
     border-radius: 50%;
     background: var(--ink);
-    box-shadow: 0 0 0 3px var(--canvas);
     transition: transform 140ms var(--travel);
   }
   .slider:hover::-webkit-slider-thumb,
   .slider:active::-webkit-slider-thumb {
-    transform: scale(1.15);
+    transform: scale(1.2);
   }
   .slider:focus-visible::-webkit-slider-thumb {
     outline: 2px solid var(--accent);
@@ -100,7 +99,8 @@
     cursor: default;
   }
   .slider:disabled::-webkit-slider-runnable-track {
-    background: linear-gradient(to right, var(--hover) var(--fill), var(--black) var(--fill));
+    background: linear-gradient(to right, var(--ghost) var(--fill), var(--hover) var(--fill));
+    opacity: 0.5;
   }
   .slider:disabled::-webkit-slider-thumb {
     background: var(--ghost);

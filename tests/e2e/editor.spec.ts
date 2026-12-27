@@ -243,10 +243,12 @@ test("right-click on the timeline splits there and silences one track in a part"
   // Discord, in the second part only.
   const discord = page.getByRole("group", { name: "Discord" }).locator(".audio-lane");
   await rightClick(discord, 0.75);
-  await page.getByRole("menuitem", { name: "Silence Discord in this part" }).click();
+  // The menu is named after the track, its entries say only what they do.
+  const track = page.getByRole("menu", { name: "Discord" });
+  await track.getByRole("menuitem", { name: "Silence here" }).click();
   await expect(page.getByRole("group", { name: "Discord" }).locator(".track-silent")).toHaveCount(1);
   await rightClick(discord, 0.75);
-  await expect(page.getByRole("menuitem", { name: "Bring Discord back in this part" })).toBeVisible();
+  await expect(track.getByRole("menuitem", { name: "Put back" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
 
