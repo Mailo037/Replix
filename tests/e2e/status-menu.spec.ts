@@ -58,6 +58,23 @@ test("an app is picked from the submenu", async ({ page }) => {
   await expect(page.getByRole("button", { name: /One app/ })).toContainText("Discord");
 });
 
+test("long window titles are cut, and the list never scrolls sideways", async ({ page }) => {
+  const title = "A window title that goes on and on, far past the edge of any menu there is";
+  await mockTauri(
+    page,
+    fixture({ apps: Array.from({ length: 14 }, (_, i) => ({ exe: `app${i}.exe`, path: `C:/Apps/app${i}.exe`, name: `App ${i}`, title })) }),
+  );
+  await openMenu(page);
+  await page.getByRole("button", { name: /One app/ }).click();
+  const menu = page.getByRole("menu", { name: "One app" });
+  await expect(menu.getByRole("menuitemradio")).toHaveCount(14);
+  const list = menu.locator(".app-list");
+  for (const box of [menu, list]) expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await list.hover();
+  await page.mouse.wheel(200, 0);
+  expect(await list.evaluate((el) => el.scrollLeft)).toBe(0);
+});
+
 test("the app picked before is marked, whatever the case of its name", async ({ page }) => {
   await mockTauri(
     page,
@@ -128,6 +145,57 @@ test("the band shows what is really being kept", async ({ page }) => {
   await expect(tall).toHaveCount(0);
 });
 
+test("the clip length is picked on the band", async ({ page }) => {
+  await mockTauri(page);
+  await openMenu(page);
+  const menu = page.getByRole("dialog", { name: "Recording" });
+  const band = menu.getByRole("slider", { name: "Clip length" });
+  const tall = band.locator(".tall");
+  await expect(band).toHaveAttribute("aria-valuetext", "30 s");
+  // Come in, so the bars are where they are going to stay.
+  await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const box = (await band.boundingBox())!;
+  const at = (bar: number) => ({ x: bar * 8 + 2, y: box.height / 2 });
+
+  // A click on a bar keeps as much as reaches there: 1 min is 15 of the 34 bars.
+  await band.click({ position: at(19) });
+  await expect.poll(() => lastSettings(page)).toMatchObject({ bufferSeconds: 60 });
+  await expect(tall).toHaveCount(15);
+  await expect(menu.getByRole("button", { name: "1 min" })).toHaveAttribute("aria-pressed", "true");
+
+  // A drag shows every length on the way and saves the last one, once.
+  const saved = (await calls(page, "set_settings")).length;
+  await page.mouse.move(box.x + at(19).x, box.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(box.x + at(13).x, box.y + 15, { steps: 3 });
+  await expect(band).toHaveAttribute("aria-valuetext", "2 min");
+  await expect(menu).toContainText("Clip length: 2 min");
+  await page.mouse.move(box.x - 20, box.y + 15, { steps: 3 });
+  await expect(tall).toHaveCount(34);
+  expect(await calls(page, "set_settings")).toHaveLength(saved);
+  await page.mouse.up();
+  await expect.poll(() => lastSettings(page)).toMatchObject({ bufferSeconds: 600 });
+  expect(await calls(page, "set_settings")).toHaveLength(saved + 1);
+
+  await band.press("Home");
+  await expect.poll(() => lastSettings(page)).toMatchObject({ bufferSeconds: 15 });
+  await band.press("ArrowRight");
+  await expect.poll(() => lastSettings(page)).toMatchObject({ bufferSeconds: 30 });
+});
+
+test("a game with a clip length of its own gets the picked one", async ({ page }) => {
+  const own = { exe: "rally.exe", name: "Neon Rally", ignore: false, bufferSeconds: 15, fps: null, quality: null, recordMic: null };
+  await mockTauri(page, fixture({ settings: { ...settings, profiles: [own] } }));
+  await openMenu(page);
+  await page.evaluate(() =>
+    window.__emit("status", { state: "recording", target: "Neon Rally", sessionSince: null, encoder: null, error: null, clipSeconds: 15 }),
+  );
+  const band = page.getByRole("slider", { name: "Clip length" });
+  await expect(band).toHaveAttribute("aria-valuetext", "15 s");
+  await band.press("End");
+  await expect.poll(() => lastSettings(page)).toMatchObject({ bufferSeconds: 30, profiles: [{ exe: "rally.exe", bufferSeconds: 600 }] });
+});
+
 test("a long microphone name fits its select, and the list shows it whole", async ({ page }) => {
   const long = "Headset Microphone (Oculus Virtual Audio Device)";
   await mockTauri(
@@ -142,7 +210,7 @@ test("a long microphone name fits its select, and the list shows it whole", asyn
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation").getByRole("button", { name: "Microphone" }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Audio" }).click();
   const select = page.getByRole("button", { name: `Microphone: ${long}` });
   await expect(select).toBeVisible();
   const cut = await select.locator(".current").evaluate((el) => el.scrollWidth > el.clientWidth + 1);

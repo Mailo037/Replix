@@ -27,7 +27,7 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="titlebar" class:bare={!ready} class:desk={hasSide} style:--beside={hasSide ? 1 : 0} data-tauri-drag-region>
+<div class="titlebar" class:bare={!ready} style:--beside={hasSide ? 1 : 0} data-tauri-drag-region>
   {#if ready}
     <StatusMenu small={!hasSide || store.compactSidebar} />
     {#if hasSide}
@@ -95,10 +95,6 @@
   .titlebar > :global(*),
   .titlebar.bare {
     pointer-events: auto;
-  }
-  /* Above the rail the recorder lies on the desk too. */
-  .desk > :global(.status-menu > .recorder) {
-    --surface: var(--desk-point);
   }
   .toggle {
     display: flex;

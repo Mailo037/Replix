@@ -32,7 +32,7 @@ test("settings navigation moves keyboard focus and returns to the library", asyn
   const heading = page.getByRole("heading", { name: "Hotkeys" });
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport();
-  await expect(hotkeys).toHaveAttribute("aria-current", "location");
+  await expect(hotkeys).toHaveAttribute("aria-current", "page");
   // The two bars stand in front of the open page and of no other.
   await expect(hotkeys.locator(".bars.on")).toHaveCount(1);
   await expect(nav.locator(".bars.on")).toHaveCount(1);

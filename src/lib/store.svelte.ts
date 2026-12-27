@@ -453,6 +453,19 @@ class Store {
     );
   }
 
+  /**
+   * A clip length picked where the page shows what is being kept. A game recorded with a length
+   * of its own gets the new one there; the general length would not change what is kept.
+   */
+  keep(seconds: number) {
+    const s = this.settings;
+    if (!s) return;
+    const { state, target } = this.status;
+    const own = state === "recording" ? s.profiles.find((p) => p.bufferSeconds !== null && p.name === target) : undefined;
+    if (own) return this.save({ ...s, profiles: s.profiles.map((p) => (p === own ? { ...p, bufferSeconds: seconds } : p)) });
+    return this.save({ ...s, bufferSeconds: seconds });
+  }
+
   applyAccent() {
     if (!this.settings) return;
     const root = document.documentElement.style;

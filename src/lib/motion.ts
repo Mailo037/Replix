@@ -1,12 +1,27 @@
 import { cubicOut } from "svelte/easing";
-import { fade as fadeTo, fly } from "svelte/transition";
+import { fade as fadeTo, fly, slide } from "svelte/transition";
+
+/** The app's one easing for scripts, as --travel in app.css. */
+export const TRAVEL = "cubic-bezier(0.22, 0.61, 0.36, 1)";
 
 // Nothing on the page just appears or vanishes. With motion reduced, things only fade, briefly.
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Menus and popovers fade in and out with a small drop. */
+/** Menus and popovers grow out of the thing they belong to (their transform-origin) and leave faster than they came. */
 export function pop(node: Element) {
-  return fly(node, { y: still() ? 0 : -4, duration: still() ? 60 : 140, easing: cubicOut });
+  const own = getComputedStyle(node).transform.replace("none", "");
+  return ({ direction }: { direction?: "in" | "out" | "both" } = {}) => ({
+    duration: still() ? 60 : direction === "out" ? 110 : 170,
+    easing: cubicOut,
+    css: (t: number, u: number) => (still() ? `opacity:${t}` : `opacity:${t};transform:${own} translateY(${u * -4}px) scale(${1 - u * 0.04})`),
+  });
+}
+
+/** A part that belongs to the row above it opens up below it, and what follows makes room. */
+export function unfold(node: Element) {
+  if (still()) return fadeTo(node, { duration: 60 });
+  const { css, ...timing } = slide(node, { duration: 220, easing: cubicOut });
+  return { ...timing, css: (t: number, u: number) => `${css!(t, u)};opacity:${t}` };
 }
 
 /** Notes at the bottom of the window come up and go down again. */

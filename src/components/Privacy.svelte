@@ -2,7 +2,7 @@
   import { api, type AppWindow, type Excluded } from "../lib/api";
   import { appChoice, appIcon } from "../lib/appIcons.svelte";
   import { t } from "../lib/i18n.svelte";
-  import { fade } from "../lib/motion";
+  import { unfold } from "../lib/motion";
   import { store } from "../lib/store.svelte";
   import Icon from "./Icon.svelte";
   import Select from "./Select.svelte";
@@ -38,7 +38,7 @@
 <div class="set">
   {#each s.excluded as e (key(e.exe))}
     {@const icon = appIcon(e.path ?? apps.find((a) => key(a.exe) === key(e.exe))?.path ?? null)}
-    <div class="program set-line" in:fade>
+    <div class="program set-line" transition:unfold>
       {#if icon}
         <span class="sign"><img src={icon} alt="" /></span>
       {:else}

@@ -38,9 +38,9 @@
     left: 3px;
     width: 14px;
     height: 14px;
-    border-radius: 50%;
+    border-radius: 7px;
     background: var(--ghost);
-    transition: transform 220ms var(--travel), background-color 220ms ease;
+    transition: transform 220ms var(--travel), width 160ms var(--travel), background-color 220ms ease;
   }
   .switch:hover span {
     background: var(--ink);
@@ -51,5 +51,12 @@
   .switch.on span {
     transform: translateX(14px);
     background: var(--on-accent);
+  }
+  /* Held down, the knob leans towards the other side. */
+  .switch:active span {
+    width: 17px;
+  }
+  .switch.on:active span {
+    transform: translateX(11px);
   }
 </style>

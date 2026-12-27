@@ -127,6 +127,7 @@
 
 <div
   class="tile"
+  data-tile={item.id}
   class:selected
   role="group"
   aria-label={item.title}
@@ -288,6 +289,10 @@
     border-radius: var(--radius);
     overflow: hidden;
     background: var(--overlay);
+    transition: scale 160ms var(--travel);
+  }
+  .open:active .thumb {
+    scale: 0.985;
   }
   .check {
     position: absolute;
@@ -467,7 +472,7 @@
     min-width: 172px;
     flex-direction: column;
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-4px) scale(0.96);
     transition:
       opacity 140ms ease,
       transform 140ms var(--travel),
@@ -485,7 +490,7 @@
   @starting-style {
     .tile-menu:popover-open {
       opacity: 0;
-      transform: translateY(-4px);
+      transform: translateY(-4px) scale(0.96);
     }
   }
 </style>

@@ -5,7 +5,7 @@
   import { day, size } from "../lib/format";
   import { inList, store, type Filter } from "../lib/store.svelte";
   import { recycle, undo } from "../lib/undo";
-  import { fade } from "../lib/motion";
+  import { fade, still, TRAVEL } from "../lib/motion";
   import { tip } from "../lib/tooltip";
   import ClipTile from "./ClipTile.svelte";
   import PendingTile from "./PendingTile.svelte";
@@ -43,7 +43,7 @@
     viewing = null;
     if (body) body.scrollTop = 0;
     // Another list fades in where the old one was; the tiles they share stay mounted.
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) body?.animate({ opacity: [0, 1] }, { duration: 180, easing: "ease-out" });
+    if (!still()) body?.animate({ opacity: [0, 1], translate: ["0 6px", "0 0"] }, { duration: 220, easing: TRAVEL });
   });
 
   /** Words stand beside the icons for picked clips while all of them fit, which depends on the
@@ -214,6 +214,35 @@
       observer = undefined;
     };
   });
+
+  // A clip that comes or goes: the others glide to their new places instead of jumping there.
+  // Only when the list itself changed, not the search, the page or the window's width.
+  let laid = { list: "", count: 0 };
+  $effect.pre(() => {
+    const count = visible.length + waiting.length;
+    const list = `${filter}|${game ?? ""}|${tag ?? ""}|${query}|${cols}`;
+    const changed = laid.list === list && laid.count !== count && laid.count > 0;
+    laid = { list, count };
+    const node = untrack(() => body);
+    if (changed && node && !still()) glide(node);
+  });
+
+  function glide(node: HTMLElement) {
+    const tiles = () => [...node.querySelectorAll<HTMLElement>("[data-tile]")];
+    const before = new Map(tiles().map((el) => [el.dataset.tile, el.getBoundingClientRect()]));
+    tick().then(() => {
+      // All measured first, then all moved, so the page is laid out only once.
+      const after = tiles().map((el) => ({ el, was: before.get(el.dataset.tile), now: el.getBoundingClientRect() }));
+      for (const { el, was, now } of after) {
+        if (now.bottom < 0 || now.top > innerHeight) continue;
+        const timing = { duration: 260, easing: TRAVEL };
+        if (!was) el.animate({ opacity: [0, 1], scale: [0.97, 1] }, timing);
+        else if (was.left !== now.left || was.top !== now.top) {
+          el.animate({ translate: [`${was.left - now.left}px ${was.top - now.top}px`, "0 0"] }, timing);
+        }
+      }
+    });
+  }
 
   const shots = $derived(visible.filter((i) => i.kind === "screenshot"));
 
@@ -436,7 +465,7 @@
   <div class="scroll body" bind:this={body} style:--cols={cols} style:--row="{rowHeight}px">
     {#if store.loaded && visible.length === 0 && waiting.length === 0 && !live}
       <div class="empty">
-        {#if nothingYet}<Band {...held} label />{:else}<Mark size={34} color="var(--ghost)" />{/if}
+        {#if nothingYet}<Band {...held} label onpick={(n) => store.keep(n)} />{:else}<Mark size={34} color="var(--ghost)" />{/if}
         {#if query}
           <h2>{t("Nothing matches “{query}”", { query })}</h2>
           <p>{t("Try a game name or part of a title.")}</p>
@@ -601,7 +630,7 @@
   .body {
     flex: 1;
     min-height: 0;
-    padding: 6px var(--edge) 28px;
+    padding: 14px var(--edge) 28px;
     display: flex;
     flex-direction: column;
     gap: 22px;

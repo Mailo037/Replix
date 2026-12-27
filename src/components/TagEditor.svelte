@@ -102,18 +102,22 @@
     flex-direction: column;
     gap: 4px;
     opacity: 0;
+    transform: translateY(-4px) scale(0.96);
     transition:
       opacity 140ms ease,
+      transform 140ms var(--travel),
       display 140ms allow-discrete,
       overlay 140ms allow-discrete;
   }
   .tags-panel:popover-open {
     display: flex;
     opacity: 1;
+    transform: none;
   }
   @starting-style {
     .tags-panel:popover-open {
       opacity: 0;
+      transform: translateY(-4px) scale(0.96);
     }
   }
   .chips {

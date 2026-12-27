@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { api } from "../lib/api";
   import { t } from "../lib/i18n.svelte";
+  import { pop } from "../lib/motion";
   import { isWindows } from "../lib/platform";
 
   // Picks a hotkey: shows the keys as they are held, and says right away whether the
@@ -21,6 +22,9 @@
     onsave: (keys: string) => void;
     onclose: () => void;
   } = $props();
+
+  /** Going away: the dark behind it fades along. */
+  let leaving = $state(false);
 
   const KEY_NAMES: Record<string, string> = {
     Space: "Space",
@@ -161,6 +165,9 @@
 <dialog
   bind:this={dialog}
   class="hotkey-dialog"
+  class:leaving
+  out:pop
+  onoutrostart={() => (leaving = true)}
   aria-label={t("Hotkey for {label}", { label })}
   onkeydown={onKeyDown}
   onkeyup={onKeyUp}
@@ -206,13 +213,19 @@
     color: var(--ink);
     box-shadow: var(--float);
     opacity: 1;
-    transition: opacity 160ms ease;
+    transition: opacity 160ms ease, transform 200ms var(--travel);
   }
   .hotkey-dialog::backdrop {
     background: rgb(0 0 0 / 0.6);
     transition: opacity 160ms ease;
   }
+  .leaving::backdrop {
+    opacity: 0;
+  }
   @starting-style {
+    .hotkey-dialog {
+      transform: translateY(8px) scale(0.97);
+    }
     .hotkey-dialog,
     .hotkey-dialog::backdrop {
       opacity: 0;

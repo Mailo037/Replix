@@ -327,7 +327,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) 300px;
     gap: 20px;
-    padding: 0 var(--edge);
+    padding: 12px var(--edge) 0;
   }
   .picture {
     min-height: 0;

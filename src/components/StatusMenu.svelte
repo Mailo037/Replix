@@ -119,7 +119,8 @@
       if (!anchor) return;
       const top = anchor.offsetTop - 4;
       node.style.top = `${top}px`;
-      const over = node.getBoundingClientRect().bottom - (innerHeight - 8);
+      // Its own height, not what is on screen: it grows a little while it comes in.
+      const over = (node.offsetParent?.getBoundingClientRect().top ?? 0) + top + node.offsetHeight - (innerHeight - 8);
       if (over > 0) node.style.top = `${top - over}px`;
     };
     place();
@@ -194,6 +195,20 @@
     }
   });
 
+  function keeping(seconds: number) {
+    const { target } = store.status;
+    // The number and its unit stay on one line.
+    const length = lengthLabel(seconds).replace(/ /g, "\u00a0");
+    return target ? t("Keeping the last {length} of {target}", { length, target: shown(target) }) : t("Keeping the last {length} of the screen", { length });
+  }
+
+  /** The length the pointer is on in the band; the sentence above says it while it is there. */
+  let pointed = $state<number | null>(null);
+  const preview = $derived.by(() => {
+    if (pointed === null) return null;
+    return store.status.state === "recording" && !store.status.sessionSince ? keeping(pointed) : `${t("Clip length")}: ${lengthLabel(pointed)}`;
+  });
+
   const detail = $derived.by(() => {
     const s = store.status;
     if (s.sessionSince) {
@@ -209,9 +224,7 @@
       case "waiting":
         return settings?.source === "app" ? t("Open {app} to start", { app: appLabel }) : t("Start a game to begin");
       case "recording": {
-        // The number and its unit stay on one line.
-        const length = lengthLabel(held.seconds).replace(/ /g, "\u00a0");
-        return s.target ? t("Keeping the last {length} of {target}", { length, target: shown(s.target) }) : t("Keeping the last {length} of the screen", { length });
+        return keeping(held.seconds);
       }
       case "error":
         return s.error ?? t("Something went wrong");
@@ -249,6 +262,7 @@
     clearTimeout(hovering);
     open = false;
     sub = null;
+    pointed = null;
   }
 </script>
 
@@ -282,10 +296,14 @@
   {#if open && settings}
     <div class="popover menu" role="dialog" aria-label={t("Recording")} transition:pop>
       <div class="pop-row">
-        <span class="detail mono" class:wrong={store.status.state === "error"}>{detail}</span>
+        <span class="detail mono" class:wrong={store.status.state === "error"}>
+          <!-- The sentence keeps its place, so the band does not move under the pointer. -->
+          <span class:covered={preview !== null}>{detail}</span>
+          {#if preview !== null}<span class="preview" aria-hidden="true">{preview}</span>{/if}
+        </span>
         <Switch checked={settings.enabled} label={t("Recording")} onchange={(v) => update({ enabled: v })} />
       </div>
-      <div class="drawn"><Band {...held} label={unsaid} /></div>
+      <div class="drawn"><Band {...held} label={unsaid} onpick={(n) => store.keep(n)} bind:pointed note={false} /></div>
       <div class="pop-row length">
         <span>{t("Clip length")}</span>
         <Segmented
@@ -435,7 +453,10 @@
     color: var(--ink);
     font-weight: 600;
     text-align: left;
-    transition: background-color 160ms ease;
+    transition: transform 120ms var(--travel), background-color 160ms ease;
+  }
+  .recorder:active {
+    transform: scale(0.98);
   }
   .recorder:hover,
   .recorder.open {
@@ -509,6 +530,7 @@
     left: 0;
     z-index: 30;
     width: 318px;
+    transform-origin: 24px 0;
     display: flex;
     flex-direction: column;
   }
@@ -528,11 +550,23 @@
     flex: 1;
     min-width: 0;
     text-wrap: pretty;
+    position: relative;
+  }
+  .covered {
+    visibility: hidden;
+  }
+  .preview {
+    position: absolute;
+    inset: 0 0 auto;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .drawn {
     padding: 4px 8px 6px;
   }
-  .menu-row > span:not(.menu-note) {
+  .menu-row > span:not(.menu-note, .words) {
     flex: none;
   }
   .menu-note {
@@ -562,10 +596,11 @@
     position: absolute;
     left: calc(100% + 6px);
     width: 290px;
+    transform-origin: 0 20px;
     max-height: calc(100vh - 60px);
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
+    overflow: hidden auto;
   }
   .menu-row > .words {
     flex: 1;

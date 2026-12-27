@@ -149,11 +149,12 @@
     overflow: hidden;
     transition: --side 240ms var(--travel), --beside 240ms var(--travel);
   }
-  /* The sheet, behind whatever page is open. Without a rail it slides over the whole desk. */
+  /* The sheet, behind whatever page is open. The line on top stays on the desk; without a rail
+     the sheet slides over the rest of it. */
   .shell::before {
     content: "";
     position: absolute;
-    inset: 0 0 0 calc(var(--side) * var(--beside));
+    inset: var(--bar) 0 0 calc(var(--side) * var(--beside));
     z-index: -1;
     border-radius: calc(var(--radius) * var(--beside)) 0 0 0;
     background: var(--canvas);
@@ -183,6 +184,15 @@
   @keyframes page {
     from {
       opacity: 0;
+    }
+  }
+  /* What lies on the sheet comes up a little as the page opens; the line on top stands still. */
+  .page :global(.topline ~ *) {
+    transition: translate 260ms var(--travel);
+  }
+  @starting-style {
+    .page :global(.topline ~ *) {
+      translate: 0 8px;
     }
   }
   .notice {

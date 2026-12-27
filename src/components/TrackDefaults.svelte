@@ -86,7 +86,7 @@
       </button>
     </div>
   {/each}
-  <p class="meta hint set-whole">{t("Right-click a track in the editor to give one program its own default.")}</p>
+  <p class="meta hint">{t("Right-click a track in the editor to give one program its own default.")}</p>
 </div>
 
 <style>
@@ -131,6 +131,6 @@
     font-size: 12px;
   }
   .hint {
-    margin: 6px 0 0;
+    margin: 6px 0 8px;
   }
 </style>

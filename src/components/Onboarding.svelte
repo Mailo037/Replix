@@ -5,7 +5,7 @@
   import { lengthLabel } from "../lib/format";
   import { t } from "../lib/i18n.svelte";
   import { isWindows } from "../lib/platform";
-  import { fade } from "../lib/motion";
+  import { fade, unfold } from "../lib/motion";
   import { store } from "../lib/store.svelte";
   import Band, { kept } from "./Band.svelte";
   import Icon from "./Icon.svelte";
@@ -144,7 +144,7 @@
                 />
               </div>
               {#if pickingApp}
-                <div class="set-row" in:fade>
+                <div class="set-row" transition:unfold>
                   <span class="set-text">{t("App to record")}</span>
                   <div class="pick">
                     <Select
@@ -176,7 +176,7 @@
                 <Switch checked={s.recordMic} label={t("Record my voice")} onchange={(v) => update({ recordMic: v })} />
               </div>
               {#if s.recordMic}
-                <div class="set-row">
+                <div class="set-row" transition:unfold>
                   <span class="set-text">{t("Microphone")}</span>
                   <div class="pick">
                     <Select label={t("Microphone")} value={s.micDevice} options={micOptions} onchange={(v) => update({ micDevice: v })} />
@@ -190,7 +190,7 @@
           {:else}
             <h1>{t("One key, and it's saved")}</h1>
             <p>{t("Press it in any game. Replix saves what just happened, and the game keeps running.")}</p>
-            <div class="drawn"><Band {...kept(store.status, s)} label /></div>
+            <div class="drawn"><Band {...kept(store.status, s)} label onpick={(n) => update({ bufferSeconds: n })} /></div>
             <button type="button" class="keys" class:pressed class:tried disabled={!s.hotkeys.clip} onclick={tryKeys}>
               {#each clipKeys as key, i (i)}
                 {#if i > 0}<span class="plus">+</span>{/if}

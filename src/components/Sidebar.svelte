@@ -3,7 +3,7 @@
   import { t } from "../lib/i18n.svelte";
   import { tip } from "../lib/tooltip";
   import { fileUrl } from "../lib/api";
-  import { fade } from "../lib/motion";
+  import { fade, unfold } from "../lib/motion";
   import Bars from "./Bars.svelte";
   import Icon from "./Icon.svelte";
 
@@ -137,9 +137,9 @@
           >
             <Bars on={active && !expanded[group.key]} />
             {group.title}
-            <Icon name={expanded[group.key] ? "chevronDown" : "chevronRight"} size={14} />
+            <span class="chevron"><Icon name="chevronDown" size={14} /></span>
           </button>
-          {#if expanded[group.key]}<div class="unfold" in:fade>{@render list()}</div>{/if}
+          {#if expanded[group.key]}<div class="unfold" transition:unfold>{@render list()}</div>{/if}
         </div>
       {/if}
     {/if}
@@ -153,8 +153,9 @@
     overflow: hidden;
     width: 220px;
     max-height: min(390px, 100vh - 24px);
+    transform-origin: 0 20px;
     opacity: 0;
-    transform: translateX(-4px);
+    transform: translateX(-4px) scale(0.96);
     transition:
       opacity 140ms ease,
       transform 140ms var(--travel),
@@ -170,7 +171,7 @@
   @starting-style {
     .flyout:popover-open {
       opacity: 0;
-      transform: translateX(-4px);
+      transform: translateX(-4px) scale(0.96);
     }
   }
   .flyout .side-row {
@@ -230,6 +231,13 @@
     font-weight: 500;
     color: var(--ghost);
     transition: color 160ms ease;
+  }
+  .chevron {
+    display: flex;
+    transition: transform 200ms var(--travel);
+  }
+  .heading[aria-expanded="false"] .chevron {
+    transform: rotate(-90deg);
   }
   .heading:hover,
   .heading.active {

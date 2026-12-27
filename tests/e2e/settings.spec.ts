@@ -17,9 +17,11 @@ async function openSettings(page: import("@playwright/test").Page, hevcPlays: bo
 
 test("offers HEVC where it can be recorded and played", async ({ page }) => {
   await openSettings(page, true, ["h264", "hevc"]);
-  const format = page.getByRole("group", { name: "Video format" });
+  const format = page.getByRole("button", { name: /^Video format:/ });
   await expect(format).toBeVisible();
-  await format.getByRole("button", { name: "HEVC" }).click();
+  await expect(format).toHaveText("H.264 (default)");
+  await format.click();
+  await page.getByRole("option", { name: "HEVC" }).click();
   await expect.poll(async () => (await calls(page, "set_settings")).at(-1)?.args.settings).toMatchObject({ codec: "hevc" });
   await expect(page.getByText("Exports are still H.264")).toBeVisible();
 });
@@ -27,13 +29,13 @@ test("offers HEVC where it can be recorded and played", async ({ page }) => {
 test("does not offer HEVC the editor could not play", async ({ page }) => {
   await openSettings(page, false, ["h264", "hevc"]);
   await expect(page.getByRole("heading", { name: "Recording" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Video format" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Video format:/ })).toHaveCount(0);
 });
 
 test("does not offer HEVC without an encoder for it", async ({ page }) => {
   await openSettings(page, true, ["h264"]);
   await expect(page.getByRole("heading", { name: "Recording" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Video format" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Video format:/ })).toHaveCount(0);
 });
 
 test("one app asks which app at once, and records it once picked", async ({ page }) => {
@@ -48,7 +50,8 @@ test("one app asks which app at once, and records it once picked", async ({ page
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("group", { name: "Record" }).getByRole("button", { name: "One app" }).click();
+  await page.getByRole("button", { name: "Record: Games (default)" }).click();
+  await page.getByRole("option", { name: "One app" }).click();
 
   const list = page.getByRole("listbox", { name: "App to record" });
   await expect(list).toBeVisible();
@@ -71,48 +74,32 @@ test("turning the sound on plays it once", async ({ page }) => {
   await expect.poll(async () => (await calls(page, "preview_sound")).length).toBe(1);
 });
 
-test("the list follows the scrolling and jumps to a section", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+test("the rail opens one section at a time", async ({ page }) => {
   await mockTauri(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Settings" }).click();
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Settings" });
-  const open = nav.locator('[aria-current="location"]');
+  const open = nav.locator('[aria-current="page"]');
   await expect(open).toHaveText("Recording");
 
-  const body = page.locator(".set-page");
-  const seen = new Set<string>();
-  const end = await body.evaluate((el) => el.scrollHeight - el.clientHeight);
-  for (let top = 0; top <= end + 40; top += 40) {
-    await body.evaluate((el, y) => {
-      el.scrollTop = y;
-      return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    }, top);
-    seen.add(await open.innerText());
+  for (const [section, panels] of [
+    ["Audio", ["Microphone", "Track volume"]],
+    ["Games & apps", ["Games & apps", "Privacy"]],
+    ["Hotkeys", ["Hotkeys"]],
+    ["Storage", ["Storage"]],
+    ["General", ["General", "Notifications", "Appearance"]],
+    ["Recording", ["Recording", "Video"]],
+  ] as const) {
+    await nav.getByRole("button", { name: section }).click();
+    await expect(open).toHaveText(section);
+    await expect(page.locator(".panel h2")).toHaveText([...panels]);
+    await expect(page.locator(".panel h2").first()).toBeFocused();
   }
-  // Every section gets its turn, in order, the short ones at the end too.
-  expect([...seen]).toEqual(["Recording", "Microphone", "Track volume", "Games & apps", "Privacy", "Hotkeys", "Storage", "Appearance", "General"]);
-
-  // Picking one brings its heading to the top.
-  await nav.getByRole("button", { name: "Hotkeys" }).click();
-  await expect(open).toHaveText("Hotkeys");
-  await expect
-    .poll(() => page.getByRole("heading", { name: "Hotkeys" }).evaluate((h) => Math.round(h.getBoundingClientRect().top - h.closest(".set-page")!.getBoundingClientRect().top)))
-    .toBe(12);
-  await expect(open).toHaveText("Hotkeys");
-
-  // One that was picked stays marked, also where the page ends before it reaches the top.
-  await nav.getByRole("button", { name: "Appearance" }).click();
-  await expect(page.getByRole("heading", { name: "Appearance" })).toBeFocused();
-  await expect(open).toHaveText("Appearance");
-  await nav.getByRole("button", { name: "Recording" }).click();
-  await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBe(0);
-  await expect(open).toHaveText("Recording");
 });
 
 test("nothing runs over the edge in a small or a wide window", async ({ page }) => {
-  await mockTauri(page, fixture({ settings: { ...fixture().settings, source: "screen" } }));
+  const own = { exe: "rally.exe", name: "Neon Rally", ignore: false, bufferSeconds: 60, fps: null, quality: null, recordMic: null };
+  await mockTauri(page, fixture({ settings: { ...fixture().settings, source: "screen", profiles: [own] } }));
   // German, whose words are longer.
   await page.addInitScript(() => {
     const internals = (window as any).__TAURI_INTERNALS__;
@@ -123,18 +110,39 @@ test("nothing runs over the edge in a small or a wide window", async ({ page }) 
   await page.locator(".gear").click();
   const body = page.locator(".set-page");
   await expect(page.getByRole("heading", { name: "Einstellungen" })).toBeVisible();
-  for (const [width, columns] of [[920, 1], [1280, 2], [1720, 2]]) {
-    await page.setViewportSize({ width, height: 700 });
-    await expect.poll(() => body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-    const across = await body.locator(".set").first().evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
-    expect(across).toBe(columns);
-    // Every choice ends at the edge of its row's words, also one that had to go below them.
-    const off = await body.locator(".segmented").evaluateAll((all) =>
-      all.map((el) => {
-        const row = el.closest(".set-row")!;
-        return Math.round(row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight) - el.getBoundingClientRect().right);
-      }),
-    );
-    expect(off.filter((d) => d !== 0)).toEqual([]);
+  const rail = page.getByRole("navigation").locator(".side-group button");
+  for (let section = 0; section < 6; section++) {
+    await rail.nth(section).click();
+    await expect(page.locator(".panels")).toHaveCount(1);
+    if (await page.locator(".head").count()) await page.locator(".head").first().click();
+    for (const width of [920, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 700 });
+      await expect.poll(() => body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      // The panels stand below one another, and never grow past what the eye bridges.
+      const boxes = await page.locator(".panel").evaluateAll((all) => all.map((el) => [el.getBoundingClientRect().left, el.clientWidth, el.scrollWidth]));
+      expect(new Set(boxes.map((b) => b[0])).size).toBe(1);
+      // They stand in the middle, one alone too.
+      const middle = await page.locator(".panels").evaluate((el) => {
+        const all = [...el.querySelectorAll(".panel")].map((p) => p.getBoundingClientRect());
+        const page = el.getBoundingClientRect();
+        return Math.min(...all.map((r) => r.left)) - page.left - (page.right - Math.max(...all.map((r) => r.right)));
+      });
+      expect(Math.abs(middle)).toBeLessThanOrEqual(1);
+      for (const [, wide, content] of boxes) {
+        expect(wide).toBeLessThanOrEqual(720);
+        expect(content).toBeLessThanOrEqual(wide);
+      }
+      // Every choice ends at the edge of its row's words, also one that had to go below them.
+      const off = await body.locator(".pick").evaluateAll((all) =>
+        all.map((el) => {
+          const row = el.closest(".set-row")!;
+          return Math.round(row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight) - el.getBoundingClientRect().right);
+        }),
+      );
+      expect(off.filter((d) => d !== 0)).toEqual([]);
+      // Every choice is read whole on its button.
+      const cut = await body.locator(".select .current").evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent));
+      expect(cut).toEqual([]);
+    }
   }
 });

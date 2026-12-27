@@ -4,10 +4,9 @@
   import { endsWithExe } from "../lib/platform";
   import { lengthLabel } from "../lib/format";
   import { t } from "../lib/i18n.svelte";
-  import { fade } from "../lib/motion";
+  import { unfold } from "../lib/motion";
   import { store } from "../lib/store.svelte";
   import Icon from "./Icon.svelte";
-  import Segmented from "./Segmented.svelte";
   import Select from "./Select.svelte";
   import Switch from "./Switch.svelte";
 
@@ -18,7 +17,8 @@
 
   /** In the choices, "same as the general setting". */
   const SAME = "same";
-  const same = $derived({ value: SAME, label: t("Default") } as const);
+  /** Says what the general setting is right now. */
+  const same = (now: string) => ({ value: SAME, label: `${t("Default")} (${now})` }) as const;
 
   const key = (exe: string) => exe.toLowerCase();
 
@@ -81,7 +81,7 @@
   {#each s.profiles as p (key(p.exe))}
     {@const expanded = open === key(p.exe)}
     {@const icon = appIcon(pathOf(p))}
-    <div class="profile" class:open={expanded} class:set-whole={expanded}>
+    <div class="profile" class:open={expanded}>
       <button type="button" class="head set-line" aria-expanded={expanded} onclick={() => (open = expanded ? null : key(p.exe))}>
         {#if icon}
           <span class="sign" class:off={p.ignore}><img src={icon} alt="" /></span>
@@ -89,57 +89,66 @@
           <span class="sign" class:off={p.ignore}><Icon name="app" /></span>
         {/if}
         <span class="set-text"><span>{p.name}</span><span class="meta">{summary(p)}</span></span>
-        <Icon name={expanded ? "chevronUp" : "chevronDown"} size={16} />
+        <span class="chevron"><Icon name="chevronDown" size={16} /></span>
       </button>
       {#if expanded}
-        <div class="body set" in:fade>
-          <div class="set-row set-wide">
+        <div class="body set" transition:unfold>
+          <div class="set-row">
+            <span class="set-icon"><Icon name="record" /></span>
             <span class="set-text"><span>{t("Record {name}", { name: p.name })}</span><span class="meta">{t("Off: Replix leaves it alone, even when it looks like a game")}</span></span>
             <Switch checked={!p.ignore} label={t("Record {name}", { name: p.name })} onchange={(v) => change(p.exe, { ignore: !v })} />
           </div>
           {#if !p.ignore}
-            <div class="set-row set-wide">
+            <div class="set-row">
+              <span class="set-icon"><Icon name="clock" /></span>
               <span class="set-text">{t("Clip length")}</span>
-              <Segmented
-                well
-                label={t("Clip length")}
-                value={p.bufferSeconds ?? SAME}
-                options={[same, ...[15, 30, 60, 120, 300].map((n) => ({ value: n, label: lengthLabel(n) }))]}
-                onchange={(v) => change(p.exe, { bufferSeconds: v === SAME ? null : Number(v) })}
-              />
+              <div class="pick">
+                <Select
+                  label={t("Clip length")}
+                  value={p.bufferSeconds ?? SAME}
+                  options={[same(lengthLabel(s.bufferSeconds)), ...[15, 30, 60, 120, 300].map((n) => ({ value: n, label: lengthLabel(n) }))]}
+                  onchange={(v) => change(p.exe, { bufferSeconds: v === SAME ? null : Number(v) })}
+                />
+              </div>
             </div>
             <div class="set-row">
+              <span class="set-icon"><Icon name="gauge" /></span>
               <span class="set-text">{t("Frame rate")}</span>
-              <Segmented
-                well
-                label={t("Frame rate")}
-                value={p.fps ?? SAME}
-                options={[same, ...[30, 60, 120].map((n) => ({ value: n, label: `${n}` }))]}
-                onchange={(v) => change(p.exe, { fps: v === SAME ? null : Number(v) })}
-              />
+              <div class="pick">
+                <Select
+                  label={t("Frame rate")}
+                  value={p.fps ?? SAME}
+                  options={[same(t("{n} fps", { n: s.fps })), ...[30, 60, 120].map((n) => ({ value: n, label: t("{n} fps", { n }) }))]}
+                  onchange={(v) => change(p.exe, { fps: v === SAME ? null : Number(v) })}
+                />
+              </div>
             </div>
             <div class="set-row">
+              <span class="set-icon"><Icon name="sparkle" /></span>
               <span class="set-text">{t("Quality")}</span>
-              <Segmented
-                well
-                label={t("Quality")}
-                value={p.quality ?? SAME}
-                options={[same, ...(["low", "medium", "high"] as const).map((q) => ({ value: q, label: qualityLabel[q] }))]}
-                onchange={(v) => change(p.exe, { quality: v === SAME ? null : (v as Quality) })}
-              />
+              <div class="pick">
+                <Select
+                  label={t("Quality")}
+                  value={p.quality ?? SAME}
+                  options={[same(qualityLabel[s.quality]), ...(["low", "medium", "high"] as const).map((q) => ({ value: q, label: qualityLabel[q] }))]}
+                  onchange={(v) => change(p.exe, { quality: v === SAME ? null : (v as Quality) })}
+                />
+              </div>
             </div>
             <div class="set-row">
+              <span class="set-icon"><Icon name="mic" /></span>
               <span class="set-text">{t("Microphone")}</span>
-              <Segmented
-                well
-                label={t("Microphone")}
-                value={p.recordMic === null ? SAME : p.recordMic ? "on" : "off"}
-                options={[same, { value: "on", label: t("On") }, { value: "off", label: t("Off") }]}
-                onchange={(v) => change(p.exe, { recordMic: v === SAME ? null : v === "on" })}
-              />
+              <div class="pick">
+                <Select
+                  label={t("Microphone")}
+                  value={p.recordMic === null ? SAME : p.recordMic ? "on" : "off"}
+                  options={[same(s.recordMic ? t("On") : t("Off")), { value: "on", label: t("On") }, { value: "off", label: t("Off") }]}
+                  onchange={(v) => change(p.exe, { recordMic: v === SAME ? null : v === "on" })}
+                />
+              </div>
             </div>
           {/if}
-          <div class="foot set-whole">
+          <div class="foot">
             <span class="meta mono">{p.exe}</span>
             <button type="button" class="btn danger" onclick={() => remove(p.exe)}>{t("Remove")}</button>
           </div>
@@ -207,6 +216,13 @@
   .profile.open {
     background: color-mix(in srgb, var(--ink) 4%, transparent);
   }
+  .chevron {
+    display: flex;
+    transition: transform 200ms var(--travel);
+  }
+  .open .chevron {
+    transform: rotate(180deg);
+  }
   .head .set-text > span:first-child {
     color: var(--ink);
   }
@@ -214,15 +230,15 @@
     flex-basis: 120px;
   }
   .body {
-    padding: 0 0 8px 32px;
+    padding: 0 0 8px;
   }
-  /* Two abreast, its columns end where the page's own do, though they start further in. */
-  @container settings (min-width: 1000px) {
-    .body.set {
-      grid-template-columns: minmax(0, calc(50% - 40px)) minmax(0, 1fr);
-    }
+  .pick {
+    min-width: 160px;
+    margin: -3px 0 -3px auto;
   }
+  /* Below the names, which stand after their icons. */
   .foot {
+    padding-left: 32px;
     display: flex;
     align-items: center;
     justify-content: space-between;

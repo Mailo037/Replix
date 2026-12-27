@@ -122,7 +122,7 @@
   .viewer {
     flex: 1;
     min-height: 120px;
-    margin: 0 var(--edge) 12px;
+    margin: 12px var(--edge);
     container-type: size;
     position: relative;
     display: grid;

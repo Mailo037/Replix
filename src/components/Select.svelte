@@ -249,11 +249,11 @@
     max-width: min(460px, calc(100vw - 16px));
     max-height: calc(100vh - 16px);
     outline: none;
-    overflow-y: auto;
+    overflow: hidden auto;
     /* Set here too, so the list stays a column while it fades out. */
     flex-direction: column;
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-4px) scale(0.96);
     transition:
       opacity 140ms ease,
       transform 140ms var(--travel),
@@ -268,7 +268,7 @@
   @starting-style {
     .options:popover-open {
       opacity: 0;
-      transform: translateY(-4px);
+      transform: translateY(-4px) scale(0.96);
     }
   }
   .option {

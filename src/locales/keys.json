@@ -1,5 +1,6 @@
 [
   " · {n} of {total}",
+  "{choice} (default)",
   "{clips} in clips · {exports} in exports · {free} free on this drive",
   "{done} Vertical 9:16.",
   "{kept} of {parts} parts",
@@ -63,6 +64,7 @@
   "Appearance",
   "Apps",
   "At {time}",
+  "Audio",
   "Audio capture failed. Retrying automatically.",
   "Audio saved",
   "Audio was unavailable. This recording was saved without sound.",
@@ -449,6 +451,7 @@
   "Setup",
   "Show in folder",
   "Show mouse cursor",
+  "Show notifications",
   "Silence here",
   "Silent, loops, 15 fps",
   "Size",

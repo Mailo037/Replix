@@ -1,16 +1,16 @@
 @import "@fontsource-variable/inter/index.css";
 
-/* One black sheet, as in the icon, on a lighter desk: the page lies flat on the sheet, the rail
-   on the desk, and the only colour is the clips' own. The rules behind these values are in
+/* One dark sheet on a darker desk: the page lies flat on the sheet, the rail
+   and the line on top on the desk, and the only colour is the clips' own. The rules behind these values are in
    DESIGN.md. */
 :root {
-  --canvas: #0f0f11;
-  --desk: #28282d; /* what the sheet lies on: the rail and the recorder above it */
-  --overlay: #18181b; /* wells: fields and the timeline's lanes */
-  --surface: #202024; /* what the pointer is on */
-  --raised: #222226; /* what floats: menus, notes, dialogs */
-  --hover: #313137; /* rails of switches and sliders */
-  --line: #2c2c31;
+  --canvas: #19191c;
+  --desk: #101012; /* what the sheet lies on: the rail and the line on top */
+  --overlay: #212125; /* wells: fields and the timeline's lanes */
+  --surface: #26262a; /* what the pointer is on */
+  --raised: #29292d; /* what floats: menus, notes, dialogs */
+  --hover: #39393f; /* rails of switches and sliders */
+  --line: #333338;
   --black: #070708;
   --ink: #f0f0f2;
   --muted: #b9b9c1;
@@ -142,6 +142,14 @@ h3 {
 
 /* ---- The one line on top: what a page shows and what can be done with it. ---- */
 
+/* It lies on the desk, as the rail does, so what is pointed at or chosen there is mixed from it. */
+.topline,
+.titlebar {
+  --surface: var(--desk-point);
+  --overlay: color-mix(in srgb, var(--ink) 6%, var(--desk));
+  --chosen: color-mix(in srgb, var(--ink) 14%, var(--desk));
+}
+
 .topline {
   flex: none;
   display: flex;
@@ -228,7 +236,10 @@ h3 {
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
-  transition: background-color 160ms ease, color 160ms ease;
+  transition: transform 120ms var(--travel), background-color 160ms ease, color 160ms ease;
+}
+.side-row:active {
+  transform: scale(0.985);
 }
 .side-row > svg {
   flex: none;
@@ -425,7 +436,8 @@ kbd {
 }
 
 .scroll {
-  overflow-y: auto;
+  /* Only ever up and down: what is too long is cut or wraps. */
+  overflow: hidden auto;
   /* A faint fade at the top and bottom while there is more to scroll that way. The
      timeline is inactive when nothing scrolls, so the fades stay at 0 then. */
   --fade: 28px;
@@ -661,20 +673,15 @@ kbd {
   margin-right: -10px;
 }
 
-/* The settings page: every section on one sheet, as wide as the library's pictures. What can be
-   set lies on a well of its own at the right edge, so it stands out from the words; what the
-   pointer is on is mixed from the ink, so both show on any background and on each other. Where
-   there is room the rows stand two abreast, so a name never ends up far from its control: a row
-   with many choices (.set-wide) joins in later, one that is a whole line (.set-whole) never. */
+/* The settings page: what belongs together lies on one panel, so a name stays near its control
+   however wide the window is. What can be set lies on a well of its own. All of these are mixed
+   from the ink, so they show on any background and on each other. */
 .set-page {
-  container: settings / inline-size;
   --well: color-mix(in srgb, var(--ink) 7%, transparent);
   --well-point: color-mix(in srgb, var(--ink) 12%, transparent);
 }
 .set-page .set {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px 48px;
+  gap: 2px;
 }
 .set-page .set-row,
 .set-page .set-line {
@@ -688,10 +695,18 @@ kbd {
 .set-page .set-text:not(:has(.meta)) {
   flex-basis: auto;
 }
-/* In a column a dropdown with a long choice (a microphone) goes below its name, so it is read
-   whole. */
+/* A dropdown with a long choice (a microphone) goes below its name, so it is read whole. */
 .set-page .set-row:has(> .pick) {
   flex-wrap: wrap;
+}
+/* What a row is about, seen before it is read; the names stay in line behind it. */
+.set-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  margin-right: -12px;
+  color: var(--muted);
 }
 /* No single word on a line of its own. */
 .set-page .set-text .meta {
@@ -699,9 +714,8 @@ kbd {
 }
 .set-page .set-row:hover,
 .set-page .set-line:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
 }
-.set-page .set-row > .segmented,
 .set-page .set-row > .btn.well:last-child {
   margin-right: 0;
   margin-left: auto;
@@ -714,19 +728,6 @@ kbd {
 .set-page .pick .select:hover,
 .set-page .pick .select.open {
   background: var(--well-point);
-}
-@container settings (min-width: 1000px) {
-  .set-page .set {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .set-page .set > .set-whole {
-    grid-column: 1 / -1;
-  }
-}
-@container settings (min-width: 1000px) and (max-width: 1299.9px) {
-  .set-page .set > .set-wide {
-    grid-column: 1 / -1;
-  }
 }
 
 /* The one tooltip, placed by lib/tooltip.ts. */

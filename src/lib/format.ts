@@ -99,6 +99,11 @@ export function lengthLabel(seconds: number): string {
   return seconds < 60 ? t("{n} s", { n: seconds }) : t("{n} min", { n: seconds / 60 });
 }
 
+/** The choices of a setting, with the one Replix comes with marked as such. */
+export function markDefault<const T>(options: readonly { value: T; label: string }[], standard: NoInfer<T>): { value: T; label: string }[] {
+  return options.map((o) => (o.value === standard ? { ...o, label: t("{choice} (default)", { choice: o.label }) } : o));
+}
+
 /** Readable text colour on top of an accent colour. */
 export function onColor(hex: string): string {
   const v = hex.replace("#", "");

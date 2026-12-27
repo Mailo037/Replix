@@ -201,6 +201,10 @@
     flex-direction: column;
     background: var(--canvas);
   }
+  /* It covers the desk, so it brings its own. */
+  .viewer > .topline {
+    background: var(--desk);
+  }
   .stage {
     position: relative;
     flex: 1;
@@ -266,6 +270,7 @@
   @keyframes come {
     from {
       opacity: 0;
+      scale: 0.98;
     }
   }
 </style>
