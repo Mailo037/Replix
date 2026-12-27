@@ -323,7 +323,7 @@ pub fn moov_room(seconds: f64, fps: u32, tracks: usize) -> u64 {
 fn frame_rate(text: &str) -> Option<f64> {
     let (num, den) = text.split_once('/').unwrap_or((text, "1"));
     let (num, den): (f64, f64) = (num.parse().ok()?, den.parse().ok()?);
-    (num > 0.0 && den > 0.0).then(|| num / den)
+    (num > 0.0 && den > 0.0).then_some(num / den)
 }
 
 /// Counts packets through the entire MPEG-TS selection, not just the initial probe window.
