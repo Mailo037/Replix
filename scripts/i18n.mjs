@@ -1,4 +1,4 @@
-// Collects every text Replix shows, for translating, and checks the translations.
+// Collects every text Moki shows, for translating, and checks the translations.
 //
 //   node scripts/i18n.mjs          writes src/locales/keys.json and reports per language
 //   node scripts/i18n.mjs --check  only reports, and fails when a translation breaks a {placeholder}

@@ -4,8 +4,8 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Replix records your microphone on its own track, so you can turn it down or off in every clip.</string>
+  <string>Moki records your microphone on its own track, so you can turn it down or off in every clip.</string>
   <key>NSCameraUsageDescription</key>
-  <string>Replix never uses the camera. macOS asks because screen recording goes through the same system framework.</string>
+  <string>Moki never uses the camera. macOS asks because screen recording goes through the same system framework.</string>
 </dict>
 </plist>

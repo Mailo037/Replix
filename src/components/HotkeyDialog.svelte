@@ -6,7 +6,7 @@
   import { isWindows } from "../lib/platform";
 
   // Picks a hotkey: shows the keys as they are held, and says right away whether the
-  // combination is free, used by another Replix action, or taken by another program.
+  // combination is free, used by another Moki action, or taken by another program.
   let {
     label,
     current,
@@ -17,7 +17,7 @@
     /** "Save clip" */
     label: string;
     current: string;
-    /** The other Replix hotkeys, by what they do. */
+    /** The other Moki hotkeys, by what they do. */
     others: { label: string; keys: string }[];
     onsave: (keys: string) => void;
     onclose: () => void;

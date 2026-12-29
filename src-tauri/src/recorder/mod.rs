@@ -53,6 +53,12 @@ pub(crate) fn is_live_file(path: &std::path::Path) -> bool {
     session::is_live(path)
 }
 
+/// How often a running capture is looked after: its segments, the windows to keep out.
+const TICK: Duration = Duration::from_millis(500);
+/// The same while nothing records and Moki only looks for a game. A key press or a setting
+/// still counts at once.
+const IDLE_TICK: Duration = Duration::from_secs(1);
+
 /// A locked screen or a sleeping graphics adapter can make every encoder test fail.
 const ENCODER_RETRY: Duration = Duration::from_secs(60);
 /// One full segment plus time for the encoder and drive to catch up.
@@ -256,7 +262,8 @@ impl Worker {
         session::clear_pictures(&previews_dir(&self.app));
         self.recover_sessions();
         loop {
-            match rx.recv_timeout(Duration::from_millis(500)) {
+            let tick = if self.pipeline.is_some() { TICK } else { IDLE_TICK };
+            match rx.recv_timeout(tick) {
                 Ok(command) => self.handle(command),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
@@ -287,7 +294,7 @@ impl Worker {
         self.app.path().app_local_data_dir().unwrap_or_else(|_| std::env::temp_dir()).join("buffer")
     }
 
-    /// Sessions that broke off (a crash, a power cut, Replix quit in the middle) are still
+    /// Sessions that broke off (a crash, a power cut, Moki quit in the middle) are still
     /// in the clips folder as they were recorded; each becomes a session in the library.
     /// They are listed before anything records, so a session started now is never taken
     /// for one, and saved one after another beside the recording.
@@ -414,7 +421,7 @@ impl Worker {
                 if self.settings.is_excluded(&w.exe) {
                     return None;
                 }
-                // A program with its own settings counts as a game, even one Replix would not spot.
+                // A program with its own settings counts as a game, even one Moki would not spot.
                 let wanted = match self.settings.profile(&w.exe) {
                     Some(p) => !p.ignore,
                     None => platform::looks_like_game(&w),
@@ -619,7 +626,7 @@ impl Worker {
         let Some(p) = self.pipeline.as_mut() else {
             // Someone wants to clip now, so a capture waiting to be tried again is tried now.
             self.retry_at = None;
-            crate::toast(&self.app, &tr("Nothing to save"), &tr("Replix is not recording right now."));
+            crate::toast(&self.app, &tr("Nothing to save"), &tr("Moki is not recording right now."));
             sound::play(&self.app, Chime::Refused);
             return;
         };
@@ -721,7 +728,7 @@ impl Worker {
 
     fn toggle_session(&mut self) {
         let Some(p) = self.pipeline.as_mut() else {
-            crate::toast(&self.app, &tr("Can't start a session"), &tr("Replix is not recording right now."));
+            crate::toast(&self.app, &tr("Can't start a session"), &tr("Moki is not recording right now."));
             sound::play(&self.app, Chime::Refused);
             return;
         };
@@ -745,7 +752,7 @@ impl Worker {
     }
 
     /// A picture of the running session for its tile in the library, renewed now and then,
-    /// and only while someone has Replix in front of them.
+    /// and only while someone has Moki in front of them.
     fn picture_session(app: &AppHandle, p: &mut Pipeline) {
         if !(crate::page_visible() && crate::app_focused()) {
             return;
@@ -888,7 +895,7 @@ impl Worker {
     /// covers it.
     fn add_marker(&mut self) {
         let Some(p) = self.pipeline.as_mut() else {
-            crate::toast(&self.app, &tr("Can't set a marker"), &tr("Replix is not recording right now."));
+            crate::toast(&self.app, &tr("Can't set a marker"), &tr("Moki is not recording right now."));
             sound::play(&self.app, Chime::Refused);
             return;
         };

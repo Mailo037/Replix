@@ -29,10 +29,12 @@ const DRIFT = 0.2;
  * seek takes a moment to land, and correcting it again meanwhile would only restart it.
  */
 const SETTLE = 600;
+/** How long the playhead rests before the paused tracks are put where it is, in milliseconds. */
+const REST = 120;
 /** `HTMLMediaElement.HAVE_FUTURE_DATA`: the element can play on from where it is. */
 const HAVE_FUTURE_DATA = 3;
 /** How loud the preview plays, as last set; kept for the next clip. */
-const LISTEN_KEY = "replix.editor.listen";
+const LISTEN_KEY = "moki.editor.listen";
 
 function readListen(): { volume: number; muted: boolean } {
   try {
@@ -191,11 +193,51 @@ export class EditorSession {
     if (this.selectedText !== null && !this.texts[this.selectedText]) this.selectedText = null;
   }
 
+  /** Where the picture goes once it has landed from the jump it is on. */
+  private next: number | null = null;
+  private quiet: ReturnType<typeof setTimeout> | null = null;
+
   seek(t: number) {
-    if (!this.video || !this.data) return;
-    this.video.currentTime = Math.min(Math.max(0, t), this.data.duration);
-    this.current = this.video.currentTime;
-    this.syncAudio(true);
+    const video = this.video;
+    if (!video || !this.data) return;
+    const to = Math.min(Math.max(0, t), this.data.duration);
+    if (this.playing) {
+      this.next = null;
+      video.currentTime = to;
+      this.current = video.currentTime;
+      this.syncAudio(true);
+      return;
+    }
+    // Dragged along the timeline, a new place comes with every frame. A jump that is cut off
+    // by the next one never shows its picture, so the newest place waits for it to land.
+    if (video.seeking) {
+      this.next = to;
+      this.current = to;
+    } else {
+      this.next = null;
+      video.currentTime = to;
+      this.current = video.currentTime;
+    }
+    // Nobody hears the tracks meanwhile; they follow once the playhead rests.
+    if (this.quiet) clearTimeout(this.quiet);
+    this.quiet = setTimeout(() => !this.playing && this.syncAudio(true), REST);
+  }
+
+  /** The editor closes: nothing waits any more. */
+  rest() {
+    if (this.quiet) clearTimeout(this.quiet);
+    this.next = null;
+  }
+
+  /** The picture landed from a jump: on to the place asked for meanwhile, if there is one. */
+  landed() {
+    const video = this.video;
+    if (!video || this.playing) return;
+    if (this.next !== null) {
+      video.currentTime = this.next;
+      this.next = null;
+    }
+    this.current = video.currentTime;
   }
 
   /**
@@ -255,6 +297,8 @@ export class EditorSession {
   async play() {
     const video = this.video;
     if (!video) return;
+    if (this.next !== null) video.currentTime = this.next;
+    this.next = null;
     if (video.currentTime < this.playStart || video.currentTime >= this.playEnd - 0.05) video.currentTime = this.playStart;
     // The tracks start with the picture, once it is ready to play on; `follow` lets them go.
     this.held = true;

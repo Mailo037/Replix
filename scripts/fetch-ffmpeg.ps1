@@ -5,7 +5,7 @@
 #   ./scripts/fetch-ffmpeg.ps1                # triple of the active Rust toolchain
 #   ./scripts/fetch-ffmpeg.ps1 -Triple x86_64-pc-windows-msvc
 #
-# The "essentials" build has everything Replix uses (gfxcapture, ddagrab, NVENC, AMF,
+# The "essentials" build has everything Moki uses (gfxcapture, ddagrab, NVENC, AMF,
 # Quick Sync, x264) at half the size of the full build.
 param(
     [string]$Version = "9.0.2",
@@ -20,7 +20,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root "src-tauri/binaries"
 New-Item -ItemType Directory -Force $out | Out-Null
 
-$work = Join-Path ([IO.Path]::GetTempPath()) "replix-ffmpeg-$Version"
+$work = Join-Path ([IO.Path]::GetTempPath()) "moki-ffmpeg-$Version"
 New-Item -ItemType Directory -Force $work | Out-Null
 $base = "https://github.com/GyanD/codexffmpeg/releases/download/$Version/ffmpeg-$Version-essentials_build"
 

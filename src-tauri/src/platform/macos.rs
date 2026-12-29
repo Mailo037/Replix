@@ -131,7 +131,7 @@ pub fn capture_unavailable(_whole_screen: bool) -> Option<String> {
         ASKED.call_once(|| allowed = unsafe { CGRequestScreenCaptureAccess() });
     }
     (!allowed).then(|| {
-        crate::i18n::tr("Replix may not record the screen yet. Allow it under System Settings › Privacy & Security › Screen Recording, then restart Replix.")
+        crate::i18n::tr("Moki may not record the screen yet. Allow it under System Settings › Privacy & Security › Screen Recording, then restart Moki.")
     })
 }
 
@@ -195,6 +195,12 @@ pub fn monitors() -> Vec<MonitorInfo> {
             primary: d.is_main(),
         })
         .collect()
+}
+
+/// Where the webview keeps the page's own data: WebKit has a folder per app in ~/Library/WebKit.
+pub fn page_data_dir(identifier: &str) -> Option<std::path::PathBuf> {
+    let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
+    Some(home.join("Library").join("WebKit").join(identifier))
 }
 
 /// ~/Movies, where macOS keeps videos.
@@ -307,7 +313,7 @@ pub fn cpu_time(child: &std::process::Child) -> Option<Duration> {
     })
 }
 
-/// macOS has no way to end a child with its parent; FFmpeg ends on its own once Replix stops
+/// macOS has no way to end a child with its parent; FFmpeg ends on its own once Moki stops
 /// reading from it or feeding it, and an update may replace files that are in use.
 pub fn prepare_tied(_cmd: &mut Command) {}
 
@@ -323,6 +329,6 @@ pub fn play_sound(wav: &'static [u8], file: &std::path::Path) {
     super::unix::play_file(&["afplay"], wav, file);
 }
 
-/// Hotkeys the desktop hands out itself. Only Wayland needs that; here Replix's own key
+/// Hotkeys the desktop hands out itself. Only Wayland needs that; here Moki's own key
 /// grab hears its keys whatever window is in front, so there is nothing to ask for.
 pub fn desktop_hotkeys(_keys: Vec<super::DesktopHotkey>, _pressed: std::sync::Arc<dyn Fn(&str) + Send + Sync>) {}

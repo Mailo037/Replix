@@ -18,7 +18,7 @@ fn tool(name: &str) -> PathBuf {
     }
 }
 
-/// `spawn` for FFmpeg and ffprobe: the process is tied to Replix and ends with it.
+/// `spawn` for FFmpeg and ffprobe: the process is tied to Moki and ends with it.
 pub trait SpawnTied {
     fn spawn_tied(&mut self) -> std::io::Result<std::process::Child>;
 }
@@ -152,7 +152,7 @@ pub fn parse_version(text: &str) -> Option<String> {
     Some(word.split(['-', '+', '~']).next().unwrap_or(word).to_string())
 }
 
-/// The major version of the FFmpeg Replix runs. A build from Git counts as the newest.
+/// The major version of the FFmpeg Moki runs. A build from Git counts as the newest.
 fn major_version() -> u32 {
     static MAJOR: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *MAJOR.get_or_init(|| {
@@ -469,7 +469,7 @@ fn track_title(tags: &std::collections::HashMap<String, String>) -> Option<Strin
 
 /// Options encoding the sound of `stream` ("a", or "a:2" for one track) as AAC. FFmpeg's
 /// "fast" coder takes about half the time of its default one and, by FFmpeg's own notes,
-/// sounds better at bitrates like Replix's; it is worse only below 64 kbit/s, and Replix never
+/// sounds better at bitrates like Moki's; it is worse only below 64 kbit/s, and Moki never
 /// goes below 96. While recording, up to six tracks are encoded all the time.
 pub fn aac(stream: &str, kbps: u32) -> [String; 6] {
     [
@@ -487,12 +487,12 @@ pub fn path_arg(path: &Path) -> String {
 }
 
 /// For tests that need FFmpeg on the PATH: whether it is missing, in which case they skip.
-/// Where `REPLIX_TESTS_NEED_FFMPEG` is set (CI installs it on purpose), a missing FFmpeg
+/// Where `MOKI_TESTS_NEED_FFMPEG` is set (CI installs it on purpose), a missing FFmpeg
 /// fails the test instead of passing it unseen.
 #[cfg(test)]
 pub fn missing_for_test() -> bool {
     let found = std::process::Command::new("ffmpeg").arg("-version").stdout(Stdio::null()).status().is_ok_and(|s| s.success());
-    if !found && std::env::var_os("REPLIX_TESTS_NEED_FFMPEG").is_some() {
+    if !found && std::env::var_os("MOKI_TESTS_NEED_FFMPEG").is_some() {
         panic!("FFmpeg is needed on the PATH for this test");
     }
     if !found {

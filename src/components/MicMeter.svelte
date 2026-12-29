@@ -36,7 +36,7 @@
   });
 
   $effect(() => {
-    // Only capture the microphone while Replix is visible AND the meter is scrolled into view.
+    // Only capture the microphone while Moki is visible AND the meter is scrolled into view.
     if (!store.visible || !inView) return;
     api.startMicTest(device);
     startedAt = performance.now();

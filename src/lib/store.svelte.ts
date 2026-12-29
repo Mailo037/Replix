@@ -50,12 +50,12 @@ function sameValue(a: unknown, b: unknown): boolean {
   return true;
 }
 
-/** Replix is hidden or another program has the focus, say a game. */
+/** Moki is hidden or another program has the focus, say a game. */
 const away = () => document.visibilityState === "hidden" || !document.hasFocus();
 
 /**
  * Worth preparing on a hunch: a video short enough that its tracks and filmstrip are made
- * in moments. A long session's are made when it is opened. Replix checks this again.
+ * in moments. A long session's are made when it is opened. Moki checks this again.
  */
 const warmable = (i: Item) => i.kind !== "screenshot" && i.duration > 0 && i.duration <= 300;
 
@@ -71,7 +71,7 @@ export function inList(i: Item, filter: Filter, game: string | null, tag: string
   return true;
 }
 
-const sidebarKey = "replix.sidebar.compact";
+const sidebarKey = "moki.sidebar.compact";
 
 function readSidebar() {
   try {
@@ -115,9 +115,9 @@ class Store {
   liveMarks = $state<LiveMarks | null>(null);
   /** Hotkeys another program already owns. */
   conflicts = $state<string[]>([]);
-  /** The window is on screen; hidden in the tray or minimised, Replix keeps quiet. */
+  /** The window is on screen; hidden in the tray or minimised, Moki keeps quiet. */
   visible = $state(document.visibilityState === "visible");
-  /** Replix has the focus; without it a game may be running on another monitor. */
+  /** Moki has the focus; without it a game may be running on another monitor. */
   focused = $state(document.hasFocus());
   private noticeTimer: number | undefined;
 
@@ -164,16 +164,16 @@ class Store {
     this.status = status;
     this.applyAccent();
     const conflicts = api.hotkeyConflicts();
-    // In the tray Replix's page is hidden, often with a game running. The library is
+    // In the tray Moki's page is hidden, often with a game running. The library is
     // scanned, and new clips are prepared, once someone opens the window to look at them.
     document.addEventListener("visibilitychange", () => {
       this.visible = document.visibilityState === "visible";
       if (this.visible && this.stale) this.refresh();
     });
-    // Files are read only while Replix is in use; coming back to it finishes what a scan
+    // Files are read only while Moki is in use; coming back to it finishes what a scan
     // had to leave unread.
-    // Without the focus, the background animations rest too: Replix may sit beside a game.
-    // Replix goes by the same answer for its own work ahead of time.
+    // Without the focus, the background animations rest too: Moki may sit beside a game.
+    // Moki goes by the same answer for its own work ahead of time.
     const rest = () => {
       this.focused = document.hasFocus();
       document.documentElement.classList.toggle("resting", !this.focused);
@@ -203,8 +203,8 @@ class Store {
         this.liveMarks = e.payload;
       }),
       listen("library-changed", () => this.refresh()),
-      // Replix says when a scan had to leave files unread. Free again right away (it was a
-      // moment of lost focus), scan again now; else when Replix is back or the editor closes.
+      // Moki says when a scan had to leave files unread. Free again right away (it was a
+      // moment of lost focus), scan again now; else when Moki is back or the editor closes.
       listen("scan-deferred", () => {
         this.stale = true;
         // At most one follow-up every few seconds, should the window keep coming and going;
@@ -269,7 +269,7 @@ class Store {
     api.sessionMarks().then((marks) => heard || (this.liveMarks = marks), () => {});
     await this.refresh(true);
     updates.init((version) =>
-      this.notify(t("Replix {version} is ready", { version }), t("Takes a few seconds, then Replix opens again."), {
+      this.notify(t("Moki {version} is ready", { version }), t("Takes a few seconds, then Moki opens again."), {
         label: t("Update"),
         run: () => updates.install(),
       }),
@@ -297,8 +297,8 @@ class Store {
 
   /**
    * Scans the library. Calls while a scan runs fold into one more scan after it. While
-   * Replix is hidden or another program has the focus, say a game after a saved clip, the
-   * scan waits for Replix to be back; `now` scans anyway, as on start, if the page shows.
+   * Moki is hidden or another program has the focus, say a game after a saved clip, the
+   * scan waits for Moki to be back; `now` scans anyway, as on start, if the page shows.
    */
   refresh(now = false): Promise<void> {
     if (document.visibilityState === "hidden" || (!now && !document.hasFocus())) {
@@ -385,16 +385,16 @@ class Store {
     });
   }
 
-  /** The settings Replix last applied, and the revision they came from. */
+  /** The settings Moki last applied, and the revision they came from. */
   private applied: Settings | null = null;
   private appliedRevision = 0;
-  /** Changes on their way, by revision, until Replix says which one is in effect. */
+  /** Changes on their way, by revision, until Moki says which one is in effect. */
   private sent = new Map<number, Settings>();
   private lastRevision = 0;
   /** When a deferred scan last asked for a follow-up. */
   private deferredAt = -Infinity;
 
-  /** Rises with every change, and across reloads: it counts on from Replix's newest. */
+  /** Rises with every change, and across reloads: it counts on from Moki's newest. */
   private nextRevision() {
     const now = Math.floor((performance.timeOrigin + performance.now()) * 1000);
     this.lastRevision = Math.max(now, this.lastRevision + 1);
@@ -402,8 +402,8 @@ class Store {
   }
 
   /**
-   * Applies settings at once and hands them to Replix straight away. A slider sends a value
-   * per step; Replix applies one at a time and keeps only the newest of those waiting, so
+   * Applies settings at once and hands them to Moki straight away. A slider sends a value
+   * per step; Moki applies one at a time and keeps only the newest of those waiting, so
    * the steps cost a few writes rather than one each. Says whether the newest settings were
    * applied.
    */
@@ -418,7 +418,7 @@ class Store {
     return api.setSettings(settings, change).then(
       async (effective) => {
         // A later change may have been applied in this one's place, and answers can
-        // arrive out of order: what counts is the revision Replix names.
+        // arrive out of order: what counts is the revision Moki names.
         if (effective > this.appliedRevision && this.sent.has(effective)) {
           [this.applied, this.appliedRevision] = [this.sent.get(effective)!, effective];
         }
@@ -431,7 +431,7 @@ class Store {
         this.sent.delete(change);
         if (change !== this.lastRevision) return false;
         // The newest settings could not be applied; say so, and show the ones in effect
-        // instead of passing these off as saved. Those come from Replix itself: an earlier
+        // instead of passing these off as saved. Those come from Moki itself: an earlier
         // change may have gone through while its answer is still on the way.
         this.notify(t("Settings not saved"), String(e));
         try {
@@ -489,7 +489,7 @@ class Store {
     // Never while hidden: that is when a game is likely running.
     if (!warmable(item) || this.warmed.has(id) || document.visibilityState === "hidden") return;
     this.warmed.add(id);
-    // Skipped (Replix in the background) or stopped: free to try again later.
+    // Skipped (Moki in the background) or stopped: free to try again later.
     api.warmEditor(id).then(
       (prepared) => prepared || this.warmed.delete(id),
       () => this.warmed.delete(id),

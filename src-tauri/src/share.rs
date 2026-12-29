@@ -1,4 +1,4 @@
-//! Getting clips out of Replix: onto the clipboard as files, or behind a link.
+//! Getting clips out of Moki: onto the clipboard as files, or behind a link.
 
 use std::path::Path;
 use std::process::Command;

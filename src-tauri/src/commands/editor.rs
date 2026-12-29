@@ -398,7 +398,7 @@ mod tests {
     /// or the file is gone.
     #[test]
     fn an_unchanged_export_is_handed_back() {
-        let dir = std::env::temp_dir().join(format!("replix-made-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-made-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (source, out) = (dir.join("clip.mp4"), dir.join("export.mp4"));
         std::fs::write(&source, b"clip").unwrap();

@@ -20,7 +20,7 @@ pub async fn list_library(app: AppHandle) -> Res<Vec<Item>> {
         let _ = std::fs::create_dir_all(&root);
         let removals = state.removals.load(Ordering::Relaxed);
         let (mut items, deferred) = library::scan(&root, &state.thumbs_dir());
-        // Some files waited to be read; the page scans again once Replix is free.
+        // Some files waited to be read; the page scans again once Moki is free.
         if deferred {
             let _ = app.emit("scan-deferred", ());
         }
@@ -99,7 +99,7 @@ fn queue_thumbs(app: &AppHandle, items: &[Item]) {
 fn make_thumbs(app: AppHandle) {
     let dir = app.state::<AppState>().thumbs_dir();
     // Thumbnails are made ahead of time, for the library: they give way to the editor and
-    // wait while Replix is hidden or in the background, then pick up where they were.
+    // wait while Moki is hidden or in the background, then pick up where they were.
     let demand = media::Demand::new(media::AHEAD);
     loop {
         let (id, path, kind, duration) = {
@@ -258,7 +258,7 @@ pub async fn restore_items(app: AppHandle, paths: Vec<PathBuf>) -> Res<usize> {
     .await
 }
 
-/// Only files in the clips folder leave Replix.
+/// Only files in the clips folder leave Moki.
 fn shareable(state: &AppState, path: &str) -> Res<PathBuf> {
     let root = state.settings.lock().clips_dir.clone();
     let path = PathBuf::from(path);
@@ -266,7 +266,7 @@ fn shareable(state: &AppState, path: &str) -> Res<PathBuf> {
     if inside {
         Ok(path)
     } else {
-        Err(tr("Only clips from your Replix folder can be shared."))
+        Err(tr("Only clips from your Moki folder can be shared."))
     }
 }
 

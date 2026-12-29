@@ -5,7 +5,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_autostart::ManagerExt as _;
 
 use crate::recorder::Command;
-use crate::settings::Settings;
+use crate::settings::{Settings, NAME, OLD_NAME};
 use crate::{audio, blocking, err, i18n, AppState, Res};
 
 /// The settings in effect and the revision they belong to, for a page that just loaded.
@@ -62,7 +62,7 @@ impl<T> Newest<T> {
 
 /// The page sends every change at once; while one is applied only the newest waits behind
 /// it, so a slider's steps cost a few writes rather than one each, and nothing is left behind
-/// in the page when it reloads or Replix quits.
+/// in the page when it reloads or Moki quits.
 static SETTINGS_WAITING: Mutex<Newest<Settings>> = parking_lot::const_mutex(Newest::new());
 /// One change at a time, all of it: the file, the copy in memory, the hotkeys and the
 /// recorder then always agree. Holds the revision applied last, and whether that went well.
@@ -84,9 +84,11 @@ pub(crate) fn apply_waiting_settings(app: &AppHandle, mine: u64) -> Res<u64> {
     applied.1.clone().map(|()| applied.0)
 }
 
-fn apply_settings(app: &AppHandle, settings: Settings) -> Res<()> {
+fn apply_settings(app: &AppHandle, mut settings: Settings) -> Res<()> {
     let state = app.state::<AppState>();
     let previous = state.settings.lock().clone();
+    let start_anew = settings.launch_at_startup && !previous.launch_at_startup;
+    settings.start_entry = if start_anew { NAME.into() } else { previous.start_entry.clone() };
     settings.save(&state.settings_path).map_err(err)?;
     *state.settings.lock() = settings.clone();
     audio::set_mic_gain(settings.mic_volume);
@@ -121,7 +123,36 @@ fn apply_settings(app: &AppHandle, settings: Settings) -> Res<()> {
     Ok(())
 }
 
-/// Ends Replix once settings changed a moment ago are applied: the page has handed them
+/// The start entry carries the app's name and the path of its program, and both changed when
+/// Replix became Moki. Whoever let Replix start at login gets an entry for Moki, once, and
+/// the old one goes. Tried again on the next start if it did not work.
+pub(crate) fn renew_start_entry(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if !state.settings.lock().start_entry_outdated() {
+        return;
+    }
+    let old = std::env::current_exe().map_err(err).and_then(|exe| {
+        let mut entry = auto_launch::AutoLaunchBuilder::new();
+        entry.set_app_name(OLD_NAME).set_app_path(&exe.to_string_lossy());
+        // As the plugin is set up in lib.rs; only macOS has a choice.
+        entry.set_macos_launch_mode(auto_launch::MacOSLaunchMode::LaunchAgent);
+        entry.build().and_then(|e| e.disable()).map_err(err)
+    });
+    if let Err(e) = old {
+        log::warn!("the start entry from before the new name could not be removed: {e}");
+    }
+    if let Err(e) = app.autolaunch().enable() {
+        log::warn!("no start entry under the new name: {e}");
+        return;
+    }
+    let mut settings = state.settings.lock();
+    settings.start_entry = NAME.into();
+    if let Err(e) = settings.save(&state.settings_path) {
+        log::warn!("settings not saved after renewing the start entry: {e}");
+    }
+}
+
+/// Ends Moki once settings changed a moment ago are applied: the page has handed them
 /// over, but they may still wait for their turn.
 pub(crate) fn quit_after_settings(app: &AppHandle) {
     let app = app.clone();

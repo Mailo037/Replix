@@ -120,6 +120,34 @@ describe("EditorSession", () => {
     return { ed, video, audios };
   }
 
+  it("lets a jump land before the next one while the playhead is dragged, and ends where it was let go", () => {
+    vi.useFakeTimers();
+    const { ed, video, audios } = playing();
+    ed.seek(1);
+    video.seeking = true;
+    ed.seek(2);
+    ed.seek(3);
+    expect(video.currentTime).toBe(1);
+    expect(ed.current).toBe(3);
+    expect(audios.map((a) => a.seeks)).toEqual([0, 0]);
+    video.seeking = false;
+    ed.landed();
+    expect(video.currentTime).toBe(3);
+    expect(ed.current).toBe(3);
+    vi.advanceTimersByTime(500);
+    expect(audios.map((a) => a.currentTime)).toEqual([3, 3]);
+    vi.useRealTimers();
+  });
+
+  it("plays from the newest place, also while an older jump is still landing", async () => {
+    const { ed, video } = playing();
+    ed.seek(1);
+    video.seeking = true;
+    ed.seek(4);
+    await ed.play();
+    expect(video.currentTime).toBe(4);
+  });
+
   it("holds the tracks while the picture is seeking, instead of pulling them back over and over", async () => {
     const { ed, video, audios } = playing();
     await ed.play();

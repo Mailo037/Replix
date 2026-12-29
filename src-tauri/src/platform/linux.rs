@@ -1,7 +1,7 @@
 //! Linux: windows and monitors from the X server (also XWayland), processes from /proc, and
 //! x11grab (through FFmpeg) for the picture.
 //!
-//! Under Wayland, Replix sees the programs that run through XWayland, which covers most
+//! Under Wayland, Moki sees the programs that run through XWayland, which covers most
 //! games, Proton and Wine included. The whole screen of a Wayland session cannot be grabbed
 //! this way, so screen recording there asks for an X11 session.
 
@@ -97,7 +97,7 @@ fn wayland() -> bool {
 /// Why recording cannot work here, when it cannot.
 pub fn capture_unavailable(whole_screen: bool) -> Option<String> {
     if x().is_none() {
-        return Some(crate::i18n::tr("Replix can't see the screen. Recording on Linux needs an X11 session, or XWayland for games."));
+        return Some(crate::i18n::tr("Moki can't see the screen. Recording on Linux needs an X11 session, or XWayland for games."));
     }
     (whole_screen && wayland()).then(|| {
         crate::i18n::tr("Recording the whole screen needs an X11 session. Under Wayland, pick Games or one app instead.")
@@ -318,6 +318,12 @@ pub fn screen_of_window(_raw: u64) -> Option<u32> {
     None
 }
 
+/// Where the webview keeps the page's own data, if that is outside the app's folders. Here it
+/// lies inside them.
+pub fn page_data_dir(_identifier: &str) -> Option<PathBuf> {
+    None
+}
+
 /// The videos folder as the desktop names it ("Vidéos", "Видео"), from user-dirs.dirs,
 /// else ~/Videos.
 pub fn videos_dir() -> PathBuf {
@@ -533,15 +539,15 @@ pub fn cpu_time(child: &std::process::Child) -> Option<Duration> {
     Some(Duration::from_nanos(ticks * 1_000_000_000 / per_second))
 }
 
-/// Ties a helper process to Replix's lifetime: the kernel ends it when Replix ends, however
-/// Replix ends. Set up before the start, since that is the only time it can be.
+/// Ties a helper process to Moki's lifetime: the kernel ends it when Moki ends, however
+/// Moki ends. Set up before the start, since that is the only time it can be.
 pub fn prepare_tied(cmd: &mut Command) {
     let parent = std::process::id();
     // SAFETY: prctl, getppid and _exit are async-signal-safe.
     unsafe {
         cmd.pre_exec(move || {
             libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
-            // Replix ended between the fork and the prctl: nothing would end this one.
+            // Moki ended between the fork and the prctl: nothing would end this one.
             if libc::getppid() as u32 != parent {
                 libc::_exit(0);
             }
@@ -587,13 +593,13 @@ pub fn icon_rgba(path: &str, size: u32) -> Option<(u32, u32, Vec<u8>)> {
 }
 
 /// Plays a short WAV without waiting: through PulseAudio or PipeWire (`paplay` comes with
-/// pulseaudio-utils, which Replix needs anyway), else PipeWire's or ALSA's own player.
+/// pulseaudio-utils, which Moki needs anyway), else PipeWire's or ALSA's own player.
 pub fn play_sound(wav: &'static [u8], file: &std::path::Path) {
     super::unix::play_file(&["paplay", "pw-play", "aplay"], wav, file);
 }
 
 /// Hotkeys through the desktop's GlobalShortcuts portal (KDE Plasma, GNOME 48 and newer,
-/// Hyprland). Under Wayland, Replix's own key grab goes through XWayland and only hears its
+/// Hyprland). Under Wayland, Moki's own key grab goes through XWayland and only hears its
 /// keys while an XWayland window, such as most games, is in front; the portal hears them
 /// everywhere. The desktop may ask once whether to allow them, and may give other keys where
 /// the wished ones are taken. Without the portal, or outside Wayland, this does nothing and
@@ -635,7 +641,7 @@ async fn portal_hotkeys(
     use futures_util::StreamExt;
 
     // A program outside a sandbox says who it is, so the desktop can keep what was allowed.
-    if let Ok(id) = ashpd::AppID::try_from("app.replix") {
+    if let Ok(id) = ashpd::AppID::try_from("app.moki") {
         let _ = ashpd::register_host_app(id).await;
     }
     let portal = GlobalShortcuts::new().await?;
@@ -650,14 +656,14 @@ async fn portal_hotkeys(
     log::info!("hotkeys bound through the desktop's portal");
     let activated = portal.receive_activated().await?;
     let mut activated = std::pin::pin!(activated);
-    // Until Replix lets go of these keys, or the portal goes away.
+    // Until Moki lets go of these keys, or the portal goes away.
     while let Either::Left((Some(press), _)) = select(activated.next(), &mut stopped).await {
         pressed(press.shortcut_id());
     }
     session.close().await
 }
 
-/// Replix's way of writing keys ("Alt+Shift+C") the way the XDG shortcuts spec writes them
+/// Moki's way of writing keys ("Alt+Shift+C") the way the XDG shortcuts spec writes them
 /// ("ALT+SHIFT+c"). None for a key it has no name for; the desktop then asks for one.
 fn xdg_trigger(keys: &str) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();

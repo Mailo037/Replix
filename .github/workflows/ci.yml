@@ -41,7 +41,7 @@ jobs:
       - name: Build UI
         run: npm run build
 
-  # Replix runs on Windows, Linux and macOS; every change has to build, pass clippy and pass
+  # Moki runs on Windows, Linux and macOS; every change has to build, pass clippy and pass
   # the tests on all three (see AGENTS.md).
   rust:
     strategy:
@@ -79,7 +79,7 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install ffmpeg
 
-      # The same FFmpeg Replix downloads (src-tauri/src/install.rs): the media tests run against it.
+      # The same FFmpeg Moki downloads (src-tauri/src/install.rs): the media tests run against it.
       - name: Windows FFmpeg
         if: runner.os == 'Windows'
         shell: pwsh
@@ -101,7 +101,7 @@ jobs:
         working-directory: src-tauri
         shell: pwsh
         env:
-          REPLIX_TESTS_NEED_FFMPEG: "1"
+          MOKI_TESTS_NEED_FFMPEG: "1"
         run: |
           $built = cargo test --locked --lib --no-run --message-format=json | ConvertFrom-Json |
             Where-Object { $_.reason -eq "compiler-artifact" -and $_.executable -and $_.profile.test }
@@ -114,5 +114,5 @@ jobs:
         if: runner.os != 'Windows'
         working-directory: src-tauri
         env:
-          REPLIX_TESTS_NEED_FFMPEG: "1"
+          MOKI_TESTS_NEED_FFMPEG: "1"
         run: cargo test --locked --lib -- --test-threads 1

@@ -52,7 +52,7 @@ pub fn is_stopped(e: &anyhow::Error) -> bool {
 }
 
 /// Rings whenever work made ahead of time may have become free to run: the turn was
-/// released, the editor stopped waiting, or Replix came back into use.
+/// released, the editor stopped waiting, or Moki came back into use.
 static WAKE: (Mutex<()>, parking_lot::Condvar) = (parking_lot::const_mutex(()), parking_lot::Condvar::new());
 
 pub fn wake() {
@@ -114,7 +114,7 @@ impl Demand {
         crate::page_visible()
             && match self.need() {
                 AHEAD => crate::app_focused() && EDITOR_WAITING.load(Ordering::Relaxed) == 0,
-                // Work for an open editor goes on while Replix is in sight, also beside
+                // Work for an open editor goes on while Moki is in sight, also beside
                 // another program: someone asked for it, and a stopped job starts over from
                 // the beginning. Hiding the window pauses it.
                 round => {
@@ -154,7 +154,7 @@ pub fn new_page() -> u64 {
 pub fn test_rounds() -> (parking_lot::MutexGuard<'static, ()>, u64) {
     static ROUNDS: Mutex<()> = parking_lot::const_mutex(());
     let held = ROUNDS.lock();
-    // Work ahead of time runs only while Replix has the focus; tests start with it.
+    // Work ahead of time runs only while Moki has the focus; tests start with it.
     crate::FOCUSED.store(true, Ordering::Relaxed);
     (held, STOPPED_ROUND.load(Ordering::Relaxed) + 1)
 }
@@ -466,7 +466,7 @@ mod tests {
         pending.finish("clip");
     }
 
-    /// Losing the focus pauses editor work; it goes on once Replix has the focus again.
+    /// Losing the focus pauses editor work; it goes on once Moki has the focus again.
     #[test]
     fn editor_work_goes_on_beside_other_programs_and_pauses_while_hidden() {
         let (_rounds, round) = test_rounds();

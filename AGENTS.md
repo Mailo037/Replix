@@ -1,13 +1,13 @@
-# Working on Replix
+# Working on Moki
 
-Replix is a Tauri 2 app: a Svelte page (`src/`) and a Rust backend (`src-tauri/`). It records
+Moki is a Tauri 2 app: a Svelte page (`src/`) and a Rust backend (`src-tauri/`). It records
 with FFmpeg as a helper process. [PRODUCT.md](PRODUCT.md) says what it is for and how it should
 feel; [DESIGN.md](DESIGN.md) how it looks and which parts to build screens from;
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) how to build, test and release it.
 
 ## Every change works on Windows, Linux and macOS
 
-Replix ships for all three systems. Anything added or changed must meet these criteria; a
+Moki ships for all three systems. Anything added or changed must meet these criteria; a
 change that works on one system only is not done.
 
 ### 1. It builds and is clean everywhere
@@ -55,7 +55,7 @@ and no `windows::`, `wasapi`, `webview2_com`, `libc`, `x11rb`, `core_graphics` o
 ### 4. Processes, paths and FFmpeg are system-neutral
 
 - Start helpers with `platform::background(&mut cmd, low_priority)` and `.spawn_tied()`
-  (`ffmpeg::SpawnTied`) when they must end with Replix. Never call `creation_flags` or other
+  (`ffmpeg::SpawnTied`) when they must end with Moki. Never call `creation_flags` or other
   Windows process options outside `platform/windows.rs`.
 - Build paths with `Path`/`PathBuf`; never write `\`, `/` or `.exe` into a path by hand. Use
   `std::env::consts::EXE_SUFFIX` and `platform::exe_name`. Executable names are compared
@@ -64,8 +64,8 @@ and no `windows::`, `wasapi`, `webview2_com`, `libc`, `x11rb`, `core_graphics` o
 - Picture sources come from `platform::capture`; never use `gfxcapture`, `ddagrab`,
   `hwdownload`, `d3d11`, `x11grab` or `avfoundation` outside the system's own file and
   `CANDIDATES`. Linux and macOS use the system's FFmpeg, so options and filters must exist in
-  FFmpeg 6 (the oldest Replix accepts there; `install.rs` checks it).
-- Shell tools Replix calls on Linux (`pactl`, `parec`, `wl-copy`, `xclip`) are listed as
+  FFmpeg 6 (the oldest Moki accepts there; `install.rs` checks it).
+- Shell tools Moki calls on Linux (`pactl`, `parec`, `wl-copy`, `xclip`) are listed as
   package dependencies in `src-tauri/tauri.linux.conf.json` and in the docs.
 
 ### 5. The page speaks to every system
@@ -93,7 +93,7 @@ and no `windows::`, `wasapi`, `webview2_com`, `libc`, `x11rb`, `core_graphics` o
 
 ## Icons
 
-Replix draws its own icons; there is no icon library. All of them live in
+Moki draws its own icons; there is no icon library. All of them live in
 `src/components/Icon.svelte` and are used as `<Icon name="…" size={16} />`. They should look
 like one set: soft and round, never boxy or pointed.
 

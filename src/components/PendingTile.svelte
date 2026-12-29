@@ -63,7 +63,7 @@
     background:
       linear-gradient(100deg, transparent 30%, color-mix(in srgb, #fff 10%, transparent) 50%, transparent 70%) 0 0 / 250% 100%,
       color-mix(in srgb, var(--canvas) 35%, transparent);
-    /* Looping: stands still while Replix is in the background (see app.css). */
+    /* Looping: stands still while Moki is in the background (see app.css). */
     animation: sweep 1.6s linear infinite;
   }
   @keyframes sweep {

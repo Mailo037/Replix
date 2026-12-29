@@ -492,7 +492,7 @@ const SLEEP_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
 /// Hidden, WebView2 is asked to keep as little memory as it can: it drops caches and the
 /// pictures and video the page let go of, which leaves more for the game. A moment later the
 /// page is put to sleep: no script, no timer, nothing runs in it until it is shown again, and
-/// WebView2 lets go of more memory still. Events Replix sends meanwhile wait and arrive on
+/// WebView2 lets go of more memory still. Events Moki sends meanwhile wait and arrive on
 /// waking. The page's process is already in Windows' efficiency mode while hidden; WebView2
 /// does that itself. The toast is a page of its own and stays awake. Older WebView2 runtimes
 /// without these simply keep their memory.
@@ -548,6 +548,12 @@ pub fn set_page_awake(webview: &tauri::Webview, awake: bool) {
             }
         });
     });
+}
+
+/// Where the webview keeps the page's own data, if that is outside the app's folders. Here it
+/// lies inside them.
+pub fn page_data_dir(_identifier: &str) -> Option<std::path::PathBuf> {
+    None
 }
 
 /// The Videos folder of the user.
@@ -697,7 +703,7 @@ pub fn cpu_time(child: &std::process::Child) -> Option<std::time::Duration> {
     ))
 }
 
-/// Ties a helper process to Replix's lifetime: once Replix ends, however it ends (closed,
+/// Ties a helper process to Moki's lifetime: once Moki ends, however it ends (closed,
 /// crashed, killed by an installer), Windows ends the helper too. Without this an FFmpeg
 /// left running keeps its exe locked and an update cannot replace it.
 pub fn tie_to_app(child: &std::process::Child) {
@@ -707,12 +713,12 @@ pub fn tie_to_app(child: &std::process::Child) {
     let Some(job) = app_job() else { return };
     // SAFETY: the job handle lives for the whole process; the child's handle outlives the call.
     if let Err(e) = unsafe { AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())) } {
-        log::warn!("a helper process is not tied to Replix: {e}");
+        log::warn!("a helper process is not tied to Moki: {e}");
     }
 }
 
-/// The job that ends every tied helper when Replix ends. Its handle is never closed:
-/// Windows closes it when Replix exits, and that is what ends the helpers.
+/// The job that ends every tied helper when Moki ends. Its handle is never closed:
+/// Windows closes it when Moki exits, and that is what ends the helpers.
 fn app_job() -> Option<windows::Win32::Foundation::HANDLE> {
     use std::sync::OnceLock;
     use windows::Win32::Foundation::HANDLE;
@@ -735,7 +741,7 @@ fn app_job() -> Option<windows::Win32::Foundation::HANDLE> {
                 std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
             );
             if let Err(e) = set {
-                log::warn!("helper processes are not tied to Replix: {e}");
+                log::warn!("helper processes are not tied to Moki: {e}");
                 let _ = CloseHandle(job);
                 return None;
             }
@@ -834,7 +840,7 @@ pub fn play_sound(wav: &'static [u8], _file: &std::path::Path) {
     }
 }
 
-/// Hotkeys the desktop hands out itself. Only Wayland needs that; here Replix's own key
+/// Hotkeys the desktop hands out itself. Only Wayland needs that; here Moki's own key
 /// grab hears its keys whatever window is in front, so there is nothing to ask for.
 pub fn desktop_hotkeys(_keys: Vec<super::DesktopHotkey>, _pressed: std::sync::Arc<dyn Fn(&str) + Send + Sync>) {}
 
@@ -851,7 +857,7 @@ mod tests {
         );
     }
 
-    /// A tied helper sits in the job whose closing ends it along with Replix.
+    /// A tied helper sits in the job whose closing ends it along with Moki.
     #[test]
     fn a_tied_helper_is_in_the_app_job() {
         use std::os::windows::io::AsRawHandle;

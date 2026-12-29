@@ -88,9 +88,7 @@
         muted
         preload="auto"
         onloadedmetadata={onready}
-        onseeked={(e) => {
-          if (!ed.playing) ed.current = e.currentTarget.currentTime;
-        }}
+        onseeked={() => ed.landed()}
         onclick={() => ed.toggle()}
       ></video>
       {#each data.tracks as track, i (i)}

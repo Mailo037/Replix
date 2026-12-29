@@ -9,6 +9,7 @@ mod install;
 mod library;
 mod media;
 mod montage;
+mod moved;
 mod pipe;
 mod recorder;
 mod settings;
@@ -22,7 +23,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 use parking_lot::Mutex;
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_global_shortcut::ShortcutState;
 
 use commands::{editor as editing, library as clips, system};
@@ -75,7 +76,7 @@ type Job = Box<dyn FnOnce() + Send>;
 
 /// Changes to the library (titles, drafts, favourites, the recycle bin) run one after
 /// another on one thread, so a change never races a delete. The UI sends them one at a
-/// time, which keeps them in the order they were made. The thread is Replix's own, so the
+/// time, which keeps them in the order they were made. The thread is Moki's own, so the
 /// recycle bin can set up COM on it the way it needs to.
 pub(crate) async fn in_order<T: Send + 'static>(work: impl FnOnce() -> Res<T> + Send + 'static) -> Res<T> {
     static QUEUE: std::sync::OnceLock<std::sync::mpsc::Sender<Job>> = std::sync::OnceLock::new();
@@ -123,6 +124,7 @@ pub fn run() {
         )
         .setup(|app| {
             let handle = app.handle().clone();
+            moved::take_over_data(&handle);
             let config = app.path().app_config_dir()?;
             let cache = app.path().app_cache_dir()?;
             let settings_path = config.join("settings.json");
@@ -150,27 +152,13 @@ pub fn run() {
             audio::set_mic_gain(settings.mic_volume);
             audio::set_mic_denoise(settings.mic_noise_suppression);
 
+            settings_sync::renew_start_entry(&handle);
             hotkeys::register_hotkeys(&handle, &settings);
             shell::build_tray(&handle)?;
 
-            let toast = WebviewWindowBuilder::new(app, "toast", WebviewUrl::App("index.html#toast".into()))
-                .title("Replix")
-                .inner_size(340.0, 76.0)
-                .decorations(false)
-                .transparent(true)
-                .shadow(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .resizable(false)
-                .focused(false)
-                .visible(false);
-            platform::passive(toast).build()?;
-
-            if std::env::args().any(|a| a == "--minimized") {
-                if let Some(main) = app.get_webview_window("main") {
-                    let _ = main.hide();
-                    shell::set_page_visible(&main, false);
-                }
+            // Started at login it waits in the tray, without a window until someone opens it.
+            if !std::env::args().any(|a| a == "--minimized") {
+                shell::make_main(&handle)?;
             }
             Ok(())
         })
@@ -186,6 +174,7 @@ pub fn run() {
                     if to_tray {
                         let _ = window.hide();
                         shell::set_page_visible(&main, false);
+                        shell::main_put_away(window.app_handle());
                     } else {
                         settings_sync::quit_after_settings(window.app_handle());
                     }
@@ -230,6 +219,7 @@ pub fn run() {
             system::list_monitors,
             system::monitor_preview,
             system::report_focus,
+            system::keep_page,
             system::save_clip_now,
             system::take_screenshot,
             system::toggle_session,
@@ -241,6 +231,7 @@ pub fn run() {
             system::watch_session,
             system::preview_toast,
             system::set_toast_visible,
+            system::toast_loaded,
             system::preview_sound,
             system::app_icon,
             system::list_mics,
@@ -277,6 +268,12 @@ pub fn run() {
             hotkeys::pause_hotkeys,
             hotkeys::check_hotkey,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Replix");
+        .build(tauri::generate_context!())
+        .expect("error while running Moki")
+        .run(|_, event| {
+            // Moki goes on without a window; only quitting, which gives a code, ends it.
+            if let RunEvent::ExitRequested { code: None, api, .. } = event {
+                api.prevent_exit();
+            }
+        });
 }

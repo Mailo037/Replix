@@ -10,7 +10,7 @@
 
   let loaded = $state(false);
   let now = $state(Date.now());
-  /** Asked to stop; the tile goes once Replix says the session is over. */
+  /** Asked to stop; the tile goes once Moki says the session is over. */
   let stopping = $state(false);
 
   $effect(() => {
@@ -23,7 +23,7 @@
 
   const picture = $derived(store.sessionPicture?.since === since ? fileUrl(store.sessionPicture.path) : null);
   const elapsed = $derived(Math.max(0, (now - since) / 1000));
-  /** The dot blinks once a second while Replix is in front; a step, not a running animation. */
+  /** The dot blinks once a second while Moki is in front; a step, not a running animation. */
   const dim = $derived(store.focused && Math.floor(elapsed) % 2 === 1);
 
   const gameLabel = (name: string) => (name === "Desktop" ? t("Desktop") : name);

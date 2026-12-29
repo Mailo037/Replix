@@ -7,6 +7,8 @@ test("the corner window only opens with content and closes even without animatio
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/#toast");
   await expect(page.locator(".stage")).toBeAttached();
+  // The note the window was made for is sent once the page says it listens.
+  await expect.poll(async () => (await calls(page, "toast_loaded")).length).toBe(1);
   const note = { title: "Saved", detail: "Clip", position: "topLeft", theme: "plum", accent: "#c5f26b", scale: 1 };
   await page.evaluate((note) => window.__emit("toast", { ...note, title: "" }), note);
   const visibility = async () => (await calls(page, "set_toast_visible")).map((call) => call.args.visible);

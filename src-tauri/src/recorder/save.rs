@@ -64,7 +64,7 @@ pub(super) struct Placeholder {
 
 impl Placeholder {
     /// Announces the save and makes its preview from `segment`, a piece of the buffer the
-    /// save holds on to. Like thumbnails, the preview waits while Replix is in the
+    /// save holds on to. Like thumbnails, the preview waits while Moki is in the
     /// background: then a game is likely running, and nobody is looking at the library.
     /// Without a segment there is no preview: the buffer may show a program kept out of
     /// recordings, and only the finished clip has it hidden.
@@ -249,12 +249,12 @@ impl SaveJob {
         // none to offer, so they go next to the clip under hidden names.
         let work = |name: &str| match &self.footage {
             Footage::Buffer { dir, .. } => dir.0.join(format!("{name}-{stamp}.txt")),
-            Footage::Live { .. } => folder.with_file_name(format!(".replix-{stamp}-{name}.txt")),
+            Footage::Live { .. } => folder.with_file_name(format!(".moki-{stamp}-{name}.txt")),
         };
         let (list, graph) = (work("save"), work("hide"));
-        let joined = folder.with_file_name(format!(".replix-{stamp}.part"));
-        let trimmed = folder.with_file_name(format!(".replix-{stamp}-trimmed.part"));
-        let hidden = folder.with_file_name(format!(".replix-{stamp}-hidden.part"));
+        let joined = folder.with_file_name(format!(".moki-{stamp}.part"));
+        let trimmed = folder.with_file_name(format!(".moki-{stamp}-trimmed.part"));
+        let hidden = folder.with_file_name(format!(".moki-{stamp}-hidden.part"));
         let result = (|| {
             let Rendered {
                 mut source,
@@ -780,7 +780,7 @@ mod tests {
         if ffmpeg::missing_for_test() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("replix-trim-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-trim-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // Like the recorder: keyframes every two seconds, two-second MPEG-TS segments,
@@ -879,7 +879,7 @@ mod tests {
 
     fn audio_fixture(label: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("replix-recovery-{label}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("moki-recovery-{label}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         run(
@@ -1189,7 +1189,7 @@ mod tests {
         if ffmpeg::missing_for_test() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("replix-private-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-private-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         run(&dir, &[
@@ -1324,7 +1324,7 @@ mod tests {
             return;
         }
         let dir =
-            std::env::temp_dir().join(format!("replix-private-opening-{}", std::process::id()));
+            std::env::temp_dir().join(format!("moki-private-opening-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         run(
@@ -1535,7 +1535,7 @@ mod tests {
             eprintln!("skipped: no libx265");
             return;
         }
-        let dir = std::env::temp_dir().join(format!("replix-hevc-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-hevc-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         run(

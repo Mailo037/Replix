@@ -15,7 +15,7 @@
   /** An audio row's height with the gap below it. */
   const ROW = 40;
   /** How tall the audio tracks may grow before they scroll, as last dragged; kept for next time. */
-  const ROWS_KEY = "replix.editor.rowsHeight";
+  const ROWS_KEY = "moki.editor.rowsHeight";
 
   let {
     ed,

@@ -137,6 +137,11 @@ pub struct Settings {
     #[serde(default)]
     pub look: u32,
     pub launch_at_startup: bool,
+    /// The name the system's start entry was made under. It carries the app's name, so one
+    /// from before the app was called Moki is made anew once, see `start_entry_outdated`.
+    /// The page has no say in it.
+    #[serde(default)]
+    pub start_entry: String,
     pub close_to_tray: bool,
     pub show_toast: bool,
     /// A short sound when a hotkey saves something, or does nothing.
@@ -145,7 +150,7 @@ pub struct Settings {
     pub toast_size: ToastSize,
     /// Games and apps with their own settings.
     pub profiles: Vec<Profile>,
-    /// Programs Replix keeps out of every recording.
+    /// Programs Moki keeps out of every recording.
     pub excluded: Vec<Excluded>,
     /// "auto" follows the system; otherwise a code from `i18n::LANGUAGES`.
     pub language: String,
@@ -199,6 +204,10 @@ pub struct Profile {
     pub record_mic: Option<bool>,
 }
 
+/// What the app is called, and what it was called up to 0.7.1.
+pub const NAME: &str = "Moki";
+pub const OLD_NAME: &str = "Replix";
+
 /// The accent colour to start with: the silver of the app icon.
 const SILVER: &str = "#D5D5DB";
 /// The accent colour to start with until the black and silver look.
@@ -231,6 +240,7 @@ impl Default for Settings {
             theme: "graphite".into(),
             look: LOOK,
             launch_at_startup: false,
+            start_entry: NAME.into(),
             close_to_tray: true,
             show_toast: true,
             save_sound: true,
@@ -245,9 +255,20 @@ impl Default for Settings {
     }
 }
 
-/// Videos\Replix on Windows, ~/Videos/Replix on Linux, ~/Movies/Replix on macOS.
+/// Videos\Moki on Windows, ~/Videos/Moki on Linux, ~/Movies/Moki on macOS.
 fn default_clips_dir() -> PathBuf {
-    crate::platform::videos_dir().join("Replix")
+    clips_dir_in(&crate::platform::videos_dir())
+}
+
+/// Clips from when the app was called Replix stay where they are: their folder goes on being
+/// used until there is one with the new name.
+fn clips_dir_in(videos: &Path) -> PathBuf {
+    let (new, old) = (videos.join(NAME), videos.join(OLD_NAME));
+    if !new.exists() && old.is_dir() {
+        old
+    } else {
+        new
+    }
 }
 
 impl Settings {
@@ -274,6 +295,12 @@ impl Settings {
         }
         settings.look = LOOK;
         settings
+    }
+
+    /// Whether Moki starts at login through an entry made under the old name, which may point
+    /// to a program that is gone.
+    pub fn start_entry_outdated(&self) -> bool {
+        self.launch_at_startup && self.start_entry != NAME
     }
 
     /// Written next to the old file and renamed over it: a crash or a full drive halfway
@@ -339,7 +366,7 @@ mod tests {
     use super::*;
 
     fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("replix-settings-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-settings-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir.join("settings.json")
@@ -373,6 +400,31 @@ mod tests {
         assert_eq!(Settings::load(&path).accent, OLD_BLUE);
         std::fs::write(&path, r##"{"accent":"#C5F26B"}"##).unwrap();
         assert_eq!(Settings::load(&path).accent, "#C5F26B");
+    }
+
+    /// Whoever let Replix start at login gets a new entry once; nobody else does.
+    #[test]
+    fn the_start_entry_is_renewed_once() {
+        let path = temp("start-entry");
+        std::fs::write(&path, r#"{"launchAtStartup":true}"#).unwrap();
+        let mut s = Settings::load(&path);
+        assert!(s.start_entry_outdated());
+        s.start_entry = NAME.into();
+        s.save(&path).unwrap();
+        assert!(!Settings::load(&path).start_entry_outdated());
+        std::fs::write(&path, r#"{"launchAtStartup":false}"#).unwrap();
+        assert!(!Settings::load(&path).start_entry_outdated());
+        assert!(!Settings { launch_at_startup: true, ..Default::default() }.start_entry_outdated());
+    }
+
+    #[test]
+    fn clips_from_before_the_new_name_stay_in_use() {
+        let videos = temp("videos").parent().unwrap().to_path_buf();
+        assert_eq!(clips_dir_in(&videos), videos.join("Moki"));
+        std::fs::create_dir(videos.join("Replix")).unwrap();
+        assert_eq!(clips_dir_in(&videos), videos.join("Replix"));
+        std::fs::create_dir(videos.join("Moki")).unwrap();
+        assert_eq!(clips_dir_in(&videos), videos.join("Moki"));
     }
 
     /// A file that is not settings is kept aside, not overwritten by the next save.

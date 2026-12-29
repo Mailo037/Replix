@@ -8,7 +8,7 @@ use std::time::Duration;
 pub(super) const HEALTHY: Duration = Duration::from_secs(60);
 /// A capture that failed sooner than this, with its target still there, failed to start.
 pub(super) const EARLY: Duration = Duration::from_secs(20);
-/// Early failures after which an encoder is passed over until Replix restarts.
+/// Early failures after which an encoder is passed over until Moki restarts.
 const STRIKES: u32 = 2;
 /// The waits before trying again, failure after failure. Short: nothing can be clipped
 /// meanwhile.

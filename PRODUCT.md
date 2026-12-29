@@ -6,7 +6,7 @@ product
 
 ## Users
 
-PC gamers on Windows who want to keep moments from their games without thinking about it. Replix runs in the background while they play; they open the window afterwards, between or after matches, to find, trim and share clips. Mostly at a desk, often in a dim room.
+PC gamers on Windows who want to keep moments from their games without thinking about it. Moki runs in the background while they play; they open the window afterwards, between or after matches, to find, trim and share clips. Mostly at a desk, often in a dim room.
 
 ## Product Purpose
 

@@ -2,8 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 /**
- * Replix in other languages. English is the source: `t("Save clip")` looks the English
- * wording up in `src/locales/<code>.json` (shared with Replix's Rust side) and falls back
+ * Moki in other languages. English is the source: `t("Save clip")` looks the English
+ * wording up in `src/locales/<code>.json` (shared with Moki's Rust side) and falls back
  * to English where a translation is missing. `{name}` parts are filled in from `params`.
  * A text with a count has plural forms in the catalogs ("one", "few", "other" and so on);
  * the count is `params.n`.
@@ -23,7 +23,7 @@ const loaders = import.meta.glob<Catalog>(["../locales/*.json", "!../locales/en.
 });
 const catalogs: Record<string, Catalog> = { en: Object.values(english)[0] ?? {} };
 
-/** Loads a language's catalog; says whether Replix has that language. */
+/** Loads a language's catalog; says whether Moki has that language. */
 async function load(code: string): Promise<boolean> {
   if (catalogs[code]) return true;
   const loader = loaders[`../locales/${code}.json`];
@@ -36,7 +36,7 @@ async function load(code: string): Promise<boolean> {
   }
 }
 
-/** Every language Replix speaks, each named in itself. */
+/** Every language Moki speaks, each named in itself. */
 export const languages = [
   { code: "en", name: "English" },
   { code: "de", name: "Deutsch" },
@@ -108,12 +108,12 @@ export const i18n = {
     current.code = known ? code : "en";
     document.documentElement.lang = current.code;
   },
-  /** Takes the language Replix uses and follows its changes. */
+  /** Takes the language Moki uses and follows its changes. */
   async init() {
     try {
       await i18n.set(await invoke<string>("ui_language"));
     } catch {
-      // Outside Replix, say in a plain browser: English.
+      // Outside Moki, say in a plain browser: English.
     }
     await listen<string>("language", (e) => i18n.set(e.payload)).catch(() => {});
   },

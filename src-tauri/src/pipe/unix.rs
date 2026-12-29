@@ -60,7 +60,7 @@ mod tests {
 
     #[test]
     fn what_is_written_comes_out_the_other_end() {
-        let pipe = PipeServer::create(&format!("replix-test-{}", std::process::id())).unwrap();
+        let pipe = PipeServer::create(&format!("moki-test-{}", std::process::id())).unwrap();
         let path = pipe.path.clone();
         let reader = std::thread::spawn(move || {
             let mut text = String::new();
@@ -77,7 +77,7 @@ mod tests {
 
     #[test]
     fn a_waiting_connect_can_be_woken() {
-        let pipe = std::sync::Arc::new(PipeServer::create(&format!("replix-wake-{}", std::process::id())).unwrap());
+        let pipe = std::sync::Arc::new(PipeServer::create(&format!("moki-wake-{}", std::process::id())).unwrap());
         let waiting = pipe.clone();
         let connect = std::thread::spawn(move || waiting.connect());
         std::thread::sleep(std::time::Duration::from_millis(100));

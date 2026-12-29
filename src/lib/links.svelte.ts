@@ -3,7 +3,7 @@
 
 import { t } from "./i18n.svelte";
 
-const KEY = "replix.links";
+const KEY = "moki.links";
 const LIFETIME = 72 * 3600_000;
 
 export interface Link {

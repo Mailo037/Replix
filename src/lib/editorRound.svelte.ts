@@ -4,11 +4,11 @@ import { api } from "./api";
 /**
  * The editor works in rounds. Its media work (filmstrip, waveforms, split tracks) belongs
  * to the round it was asked for in, and ending a round stops all of it at once: the editor
- * closed or the window was hidden. Starts at 1, as Replix drops work of round 0.
+ * closed or the window was hidden. Starts at 1, as Moki drops work of round 0.
  */
 export const editorRound = $state({ n: 1 });
 
-/** Starts counting where Replix is, so a reloaded page never reuses an ended round. */
+/** Starts counting where Moki is, so a reloaded page never reuses an ended round. */
 export async function syncEditorRound() {
   const first = await api.firstEditorRound();
   if (first > untrack(() => editorRound.n)) editorRound.n = first;

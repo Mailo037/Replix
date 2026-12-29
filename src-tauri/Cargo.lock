@@ -2344,6 +2344,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "moki"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "ashpd",
+ "auto-launch",
+ "base64 0.22.1",
+ "chrono",
+ "core-foundation 0.10.1",
+ "core-graphics 0.25.0",
+ "crossbeam-channel",
+ "futures-channel",
+ "futures-util",
+ "libc",
+ "log",
+ "nnnoiseless",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sys-locale",
+ "sysinfo",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-dialog",
+ "tauri-plugin-drag",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-log",
+ "tauri-plugin-opener",
+ "tauri-plugin-process",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "trash",
+ "wasapi",
+ "webview2-com",
+ "windows 0.62.2",
+ "x11rb",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3239,46 +3280,6 @@ name = "regex-syntax"
 version = "0.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
-
-[[package]]
-name = "replix"
-version = "0.7.1"
-dependencies = [
- "anyhow",
- "ashpd",
- "base64 0.22.1",
- "chrono",
- "core-foundation 0.10.1",
- "core-graphics 0.25.0",
- "crossbeam-channel",
- "futures-channel",
- "futures-util",
- "libc",
- "log",
- "nnnoiseless",
- "parking_lot",
- "serde",
- "serde_json",
- "sha2",
- "sys-locale",
- "sysinfo",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-dialog",
- "tauri-plugin-drag",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-log",
- "tauri-plugin-opener",
- "tauri-plugin-process",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
- "trash",
- "wasapi",
- "webview2-com",
- "windows 0.62.2",
- "x11rb",
-]
 
 [[package]]
 name = "reqwest"

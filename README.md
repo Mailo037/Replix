@@ -1,16 +1,16 @@
-# Replix
+# Moki
 
-**Never miss the moment.** Replix quietly keeps the last seconds of your game. Press <kbd>Alt</kbd> + <kbd>C</kbd> and they're saved as a clip, with every sound on its own track.
+**Never miss the moment.** Moki quietly keeps the last seconds of your game. Press <kbd>Alt</kbd> + <kbd>C</kbd> and they're saved as a clip, with every sound on its own track.
 
-![Replix library with clips from several games](docs/images/library.png)
+![Moki library with clips from several games](docs/images/library.png)
 
-**[Download](https://github.com/Mailo037/Replix/releases/latest)** · Windows 10 and 11 · Linux · macOS 11 or newer · 64-bit · Free
+**[Download](https://github.com/Mailo037/Moki/releases/latest)** · Windows 10 and 11 · Linux · macOS 11 or newer · 64-bit · Free
 
 ## Keep what just happened
 
-Replix starts on its own when a game is in front and keeps a rolling buffer, from 15 seconds up to 10 minutes. Nothing to start, nothing to stop. When something great happens, press the key; the game keeps running, a soft sound and a small note in the corner tell you it's saved.
+Moki starts on its own when a game is in front and keeps a rolling buffer, from 15 seconds up to 10 minutes. Nothing to start, nothing to stop. When something great happens, press the key; the game keeps running, a soft sound and a small note in the corner tell you it's saved.
 
-Instead of games, Replix can also watch the whole screen or a single app. For longer stretches, start a session and it records until you press the key again. A session is written into your clips folder while it runs, so a crash or a power cut does not cost the recording: the next time Replix starts, it turns up in the library. The library shows a session that is being recorded, with its time and a button to stop it. Press <kbd>Alt</kbd> + <kbd>M</kbd> while recording to mark a moment; the editor shows every marker on the timeline and jumps from one to the next.
+Instead of games, Moki can also watch the whole screen or a single app. For longer stretches, start a session and it records until you press the key again. A session is written into your clips folder while it runs, so a crash or a power cut does not cost the recording: the next time Moki starts, it turns up in the library. The library shows a session that is being recorded, with its time and a button to stop it. Press <kbd>Alt</kbd> + <kbd>M</kbd> while recording to mark a moment; the editor shows every marker on the timeline and jumps from one to the next.
 
 ![Recording menu in the title bar](docs/images/status.png)
 
@@ -44,19 +44,19 @@ Give clips tags like *win* or *funny*, one at a time from a clip's menu or for a
 
 ## Bring in what you already have
 
-Import videos and pictures with the button in the library, or drop files and folders onto the window. Replix copies them into an *Imported* folder and leaves the originals where they were.
+Import videos and pictures with the button in the library, or drop files and folders onto the window. Moki copies them into an *Imported* folder and leaves the originals where they were.
 
 ## Set it up once
 
-A two-step setup asks what to record, how long a clip should be and whether to record your microphone, then shows the one key that saves a clip.
+The first start is one screen: it shows the key that saves a clip and lets you choose between games and the whole screen, the clip length, and whether to record your voice. Everything is set already, so one click is enough.
 
-![Setup: what to record, clip length and microphone](docs/images/setup-welcome.png)
+![Setup: the key that saves a clip, clip length, what to record and your voice](docs/images/setup.png)
 
 Every game can have its own clip length, frame rate, quality and microphone setting, or be left out entirely. A space limit moves the oldest clips to the recycle bin (the Trash on Linux and macOS); favorites, drafts and imported videos stay.
 
 Under **Privacy**, keep programs like a password manager or a private chat out of every recording: they never count as a game, their sound gets no track, and on the whole screen their visible areas turn black. Opaque windows in front stay visible instead of being blacked out with the private window behind them. Transparent overlays do not count as covers, since private content can show through them. Around window changes, short safety margins can hide a little more to keep private content out.
 
-Replix speaks English, Deutsch, Español, Français, Italiano, Português, Polski, Русский, Türkçe, 日本語, 한국어 and 简体中文, and follows the system's language unless you pick one.
+Moki speaks English, Deutsch, Español, Français, Italiano, Português, Polski, Русский, Türkçe, 日本語, 한국어 and 简体中文, and follows the system's language unless you pick one.
 
 ![Settings](docs/images/settings.png)
 
@@ -73,21 +73,22 @@ All four can be changed in Settings, which tells you right away if another progr
 
 ## Your clips stay yours
 
-Everything is recorded and kept on your computer, in `Videos\Replix` (`~/Videos/Replix` on Linux, `~/Movies/Replix` on macOS) unless you choose another folder. Nothing is uploaded unless you click **Get a link**, which sends that one clip to [Litterbox](https://litterbox.catbox.moe) for 72 hours. Replix checks GitHub for new versions and updates itself.
+Everything is recorded and kept on your computer, in `Videos\Moki` (`~/Videos/Moki` on Linux, `~/Movies/Moki` on macOS) unless you choose another folder. Nothing is uploaded unless you click **Get a link**, which sends that one clip to [Litterbox](https://litterbox.catbox.moe) for 72 hours. Moki checks GitHub for new versions and updates itself.
 
 ## Good to know
 
+- Moki was called Replix up to version 0.7.1. An update brings your clips and settings along; clips stay in the folder they are in.
 - Recording uses your graphics card's video encoder (NVIDIA, AMD or Intel) and falls back to the processor when there is none. The bitrate follows what you record: a 1440p game at 120 fps gets more than a 1080p one at 30.
 - Where the graphics card can, clips can be recorded in HEVC, which needs about half the space. Exports are always H.264, so they play everywhere.
-- Replix waits in the tray (the menu bar on macOS) and can start when you log in.
+- Moki waits in the tray (the menu bar on macOS) and can start when you log in.
 
 ## Linux and macOS
 
-Replix runs on all three systems. Windows has everything above; on the others a few things depend on what the system allows.
+Moki runs on all three systems. Windows has everything above; on the others a few things depend on what the system allows.
 
 | | Windows | Linux | macOS |
 | --- | --- | --- | --- |
-| FFmpeg | downloaded by Replix | from your package manager: `sudo apt install ffmpeg` (or dnf, pacman) | from Homebrew: `brew install ffmpeg` |
+| FFmpeg | downloaded by Moki | from your package manager: `sudo apt install ffmpeg` (or dnf, pacman) | from Homebrew: `brew install ffmpeg` |
 | Games, one app | yes | X11, and games under XWayland on Wayland (most games, Proton too) | yes, recorded as the display the game is on |
 | Whole screen | yes | X11 session | yes, after allowing *Screen Recording* |
 | Private windows | visible areas are blacked out; opaque windows in front stay visible | same, on X11 | same, including app captures recorded as a display |
@@ -97,6 +98,6 @@ Replix runs on all three systems. Windows has everything above; on the others a 
 | Copy a clip | yes | with `wl-clipboard` or `xclip` | yes |
 | Hotkeys | yes | X11; under Wayland while a game runs through XWayland, and everywhere where the desktop offers its shortcut portal (KDE Plasma, GNOME 48 and newer, Hyprland), which may ask once to allow them | yes |
 
-On macOS the app is not notarized, so the first start is blocked once. Open it, close the message, then go to *System Settings* › *Privacy & Security*, scroll down and click **Open Anyway** next to Replix. On macOS 14 and older, right-click the app › **Open** does the same.
+On macOS the app is not notarized, so the first start is blocked once. Open it, close the message, then go to *System Settings* › *Privacy & Security*, scroll down and click **Open Anyway** next to Moki. On macOS 14 and older, right-click the app › **Open** does the same.
 
-Replix uses [FFmpeg](https://ffmpeg.org), licensed under the GPL v3, and downloads it on first start. Its source is available at [ffmpeg.org](https://ffmpeg.org/download.html).
+Moki uses [FFmpeg](https://ffmpeg.org), licensed under the GPL v3, and downloads it on first start. Its source is available at [ffmpeg.org](https://ffmpeg.org/download.html).

@@ -4,7 +4,7 @@
   import { store } from "../lib/store.svelte";
 
   // Peaks per track, so reopening a clip doesn't ask for them again; the newest few dozen
-  // are kept. Replix streams the track through FFmpeg for them, so even an hour-long
+  // are kept. Moki streams the track through FFmpeg for them, so even an hour-long
   // session costs little memory, and keeps them on disk, so asking again later is cheap.
   const KEEP = 48;
   const done = new Map<string, Float32Array>();

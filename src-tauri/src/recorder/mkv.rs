@@ -204,7 +204,7 @@ fn plan_tracks(b: &[u8], tracks: Element, plan: &mut Plan) {
     }
 }
 
-/// The description of AAC-LC, which is what Replix records, at this rate and channel count.
+/// The description of AAC-LC, which is what Moki records, at this rate and channel count.
 fn aac_config(rate: f64, channels: u64) -> Option<[u8; 2]> {
     const RATES: [u32; 13] = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
     let index = RATES.iter().position(|r| f64::from(*r) == rate)? as u16;

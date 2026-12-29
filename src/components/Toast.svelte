@@ -11,7 +11,8 @@
   // How long a note stays up; hovering it stops the clock.
   const LIFETIME = 4000;
 
-  // Lives in its own transparent window above the game.
+  // Lives in its own transparent window above the game, which is there only while there are
+  // notes (shell.rs).
   let title = $state("");
   let detail = $state("");
   let position = $state<ToastPosition>("topRight");
@@ -68,6 +69,8 @@
       resume();
       await invoke("set_toast_visible", { visible: true });
     });
+    // The window is made for a note, which waits until this page can hear it.
+    unlisten.then(() => invoke("toast_loaded"));
     return () => {
       clearTimeout(timer);
       unlisten.then((f) => f());

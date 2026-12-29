@@ -45,7 +45,7 @@ test("a stopped session opens in the editor once it is saved", async ({ page }) 
   await page.getByRole("button", { name: "Stop" }).click();
   await expect.poll(async () => (await calls(page, "toggle_session")).length).toBe(1);
 
-  // Like Replix: the session ends, is saved, and the library lists it.
+  // Like Moki: the session ends, is saved, and the library lists it.
   await page.evaluate((created) => {
     window.__emit("status", { state: "recording", target: "Neon Rally", sessionSince: null, encoder: "NVIDIA NVENC", error: null, clipSeconds: 30 });
     window.__emit("session-marks", null);

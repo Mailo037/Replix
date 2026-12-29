@@ -1,5 +1,12 @@
 import { mount } from "svelte";
 import "./app.css";
+import { takeOverOldKeys } from "./lib/oldKeys";
+
+try {
+  takeOverOldKeys(localStorage);
+} catch {
+  // Storage may be off; the page works without it.
+}
 
 const isToast = location.hash === "#toast";
 if (isToast) document.body.classList.add("toast-body");
@@ -31,8 +38,8 @@ window.addEventListener("wheel", (e) => e.ctrlKey && e.preventDefault(), { passi
 // The mouse's back and forward buttons.
 window.addEventListener("mouseup", (e) => (e.button === 3 || e.button === 4) && e.preventDefault(), { capture: true });
 
-// Each window loads only its own page. The toast window stays loaded for as long as Replix
-// runs, and has no use for the library and the editor.
+// Each window loads only its own page. The toast window is made for a note while a game may be
+// running, and has no use for the library and the editor.
 const page = isToast ? await import("./components/Toast.svelte") : await import("./App.svelte");
 
 export default mount(page.default, { target: document.getElementById("app")! });

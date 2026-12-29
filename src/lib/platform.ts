@@ -1,4 +1,4 @@
-// Which system Replix runs on, for the few words that differ (the recycle bin is the Trash
+// Which system Moki runs on, for the few words that differ (the recycle bin is the Trash
 // on macOS and Linux) and for paths. The web view says it in its user agent: WebView2 on
 // Windows, WebKit on macOS and Linux.
 
@@ -23,7 +23,7 @@ export function isInside(path: string, folder: string): boolean {
 
 /**
  * Whether a program's full path ends in this executable name, with either separator.
- * Ignores case, as Replix compares executable names everywhere.
+ * Ignores case, as Moki compares executable names everywhere.
  */
 export function endsWithExe(path: string, exe: string): boolean {
   const p = path.replace(/\\/g, "/").toLowerCase();

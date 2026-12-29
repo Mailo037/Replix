@@ -1,6 +1,11 @@
+<script lang="ts" module>
+  /** Pictures that were on screen before. Scrolled back to, they are simply there; only a new one fades in. */
+  const known = new Set<string>();
+</script>
+
 <script lang="ts">
   import { startDrag } from "@crabnebula/tauri-plugin-drag";
-  import { onDestroy, tick } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { api, fileUrl, type Item } from "../lib/api";
   import { duration, gameColor, time } from "../lib/format";
   import { share } from "../lib/share";
@@ -31,9 +36,9 @@
   } = $props();
 
   const id = $props.id();
-  let loaded = $state(false);
+  let loaded = $state(untrack(() => !!item.thumb && known.has(item.thumb)));
   // Passing over a row of tiles on the way somewhere is no hint; resting on one is.
-  let resting: ReturnType<typeof setTimeout> | undefined;
+  let resting = 0;
   onDestroy(() => clearTimeout(resting));
   let menu = $state(false);
   /** The menu is built the first time it opens; most tiles never need one. */
@@ -49,6 +54,11 @@
   const uploading = $derived(!!links.uploading[item.path]);
   const link = $derived(links.of(item.path));
   const label = $derived(item.kind === "screenshot" ? "PNG" : duration(item.duration));
+
+  function pictured() {
+    loaded = true;
+    if (item.thumb) known.add(item.thumb);
+  }
 
   const gameLabel = (name: string) => (name === "Desktop" ? t("Desktop") : name);
 
@@ -146,13 +156,13 @@
     aria-pressed={selecting ? selected : undefined}
     draggable="true"
     ondragstart={drag}
-    onpointerenter={() => (resting = setTimeout(() => store.warm(item), 350))}
+    onpointerenter={() => (resting = window.setTimeout(() => store.warm(item), 350))}
     onpointerleave={() => clearTimeout(resting)}
   >
     <span class="thumb">
       <!-- Hidden in the tray, the pictures are let go so WebView2 can free them. -->
       {#if thumbUrl && store.visible}
-        <img src={thumbUrl} alt="" class="real" class:loaded loading="lazy" decoding="async" onload={() => (loaded = true)} />
+        <img src={thumbUrl} alt="" class="real" class:loaded loading="lazy" decoding="async" onload={pictured} />
       {/if}
       {#if selecting}
         <span class="check" class:on={selected} aria-hidden="true" transition:fade>{#if selected}<span transition:fade><Icon name="check" size={14} /></span>{/if}</span>
@@ -415,7 +425,7 @@
   .more-tags {
     flex: none;
   }
-  /* Looping: stands still while Replix is in the background (see app.css). */
+  /* Looping: stands still while Moki is in the background (see app.css). */
   .uploading {
     color: var(--accent);
     animation: pulse 1.2s ease-in-out infinite;

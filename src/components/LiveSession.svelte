@@ -89,7 +89,7 @@
   }
 
   /**
-   * Shows a marker's name, and its newer name when it comes back from Replix, but never
+   * Shows a marker's name, and its newer name when it comes back from Moki, but never
    * over what is being typed into the field.
    */
   function shows(node: HTMLInputElement, text: string) {

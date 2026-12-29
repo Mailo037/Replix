@@ -316,7 +316,7 @@ impl Writer {
                 }
                 Ok(Step::Finish(then)) => break Some(then),
                 Err(RecvTimeoutError::Timeout) => {}
-                // Replix is ending without having stopped the session.
+                // Moki is ending without having stopped the session.
                 Err(RecvTimeoutError::Disconnected) => break None,
             }
             if synced.elapsed() >= SYNC_EVERY {
@@ -452,7 +452,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("replix-session-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-session-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

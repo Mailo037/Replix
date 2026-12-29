@@ -1,12 +1,12 @@
 //! Getting FFmpeg onto the PC.
 //!
-//! Windows: the installer does not carry it. Replix downloads one pinned build on first
+//! Windows: the installer does not carry it. Moki downloads one pinned build on first
 //! start, checks it against the hashes below and keeps it in a folder of its own version. A
-//! new Replix that pins a newer FFmpeg fetches it into a new folder and drops the old one,
+//! new Moki that pins a newer FFmpeg fetches it into a new folder and drops the old one,
 //! so a file that is in use is never overwritten.
 //!
 //! Linux and macOS: FFmpeg comes from the system's package manager (apt, dnf, pacman,
-//! Homebrew), which keeps it up to date and built for the machine. Replix finds it and
+//! Homebrew), which keeps it up to date and built for the machine. Moki finds it and
 //! checks it is new enough and can grab the screen.
 
 use std::io::Read;
@@ -55,7 +55,7 @@ const TOOLS: [(&str, &str); 2] = [
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// The oldest FFmpeg found on the system that Replix works with.
+/// The oldest FFmpeg found on the system that Moki works with.
 #[cfg(unix)]
 const MIN_MAJOR: u32 = 6;
 
@@ -172,12 +172,12 @@ fn find_system() -> Result<PathBuf> {
 
 #[cfg(target_os = "linux")]
 fn install_hint() -> String {
-    crate::i18n::tr("Replix needs FFmpeg 6 or newer. Install it with your package manager, e.g. sudo apt install ffmpeg, then try again.")
+    crate::i18n::tr("Moki needs FFmpeg 6 or newer. Install it with your package manager, e.g. sudo apt install ffmpeg, then try again.")
 }
 
 #[cfg(target_os = "macos")]
 fn install_hint() -> String {
-    crate::i18n::tr("Replix needs FFmpeg 6 or newer. Install it with Homebrew (brew install ffmpeg), then try again.")
+    crate::i18n::tr("Moki needs FFmpeg 6 or newer. Install it with Homebrew (brew install ffmpeg), then try again.")
 }
 
 /// The screen grabber this system's FFmpeg must have.
@@ -198,7 +198,7 @@ fn check_system(dir: &Path) -> Result<()> {
     // Builds from Git name a date or commit instead of a version; those are new.
     let from_git = !number.is_empty() && !number.chars().next().is_some_and(|c| c.is_ascii_digit());
     if major < MIN_MAJOR && !from_git {
-        bail!(crate::i18n::trf("The FFmpeg on this computer is version {version}. Replix needs 6 or newer.", &[("version", &number)]));
+        bail!(crate::i18n::trf("The FFmpeg on this computer is version {version}. Moki needs 6 or newer.", &[("version", &number)]));
     }
     let devices = run(&["-hide_banner", "-devices"])?;
     if !devices.split_whitespace().any(|w| w == GRABBER) {
@@ -237,7 +237,7 @@ fn prepare(report: &dyn Fn(Setup), root: &Path) -> Result<(PathBuf, bool)> {
     Ok((dir, true))
 }
 
-/// Replix up to 0.1.5 installed FFmpeg next to itself. When that copy is the pinned build
+/// Versions up to 0.1.5 installed FFmpeg next to itself. When that copy is the pinned build
 /// it is moved over instead of downloaded again.
 #[cfg(windows)]
 fn adopt_bundled(part: &Path) -> bool {
@@ -369,7 +369,7 @@ mod tests {
 
     #[test]
     fn a_file_hash_is_lowercase_hex() {
-        let dir = std::env::temp_dir().join(format!("replix-hash-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-hash-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("abc.txt");
         std::fs::write(&file, b"abc").unwrap();
@@ -391,7 +391,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn old_versions_and_leftovers_are_removed() {
-        let root = std::env::temp_dir().join(format!("replix-ffmpeg-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("moki-ffmpeg-{}", std::process::id()));
         for d in [VERSION, "8.0.1", &format!("{VERSION}.part")] {
             std::fs::create_dir_all(root.join(d)).unwrap();
         }
@@ -408,7 +408,7 @@ mod tests {
     #[test]
     #[ignore]
     fn the_pinned_build_downloads_and_unpacks() {
-        let root = std::env::temp_dir().join(format!("replix-setup-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("moki-setup-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("8.0.0")).unwrap();
         let steps = Mutex::new(Vec::new());

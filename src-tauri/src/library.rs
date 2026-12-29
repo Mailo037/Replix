@@ -1,4 +1,4 @@
-//! Clips on disk. Each media file has a JSON file in its folder's `.replix` directory with what
+//! Clips on disk. Each media file has a JSON file in its folder's `.moki` directory with what
 //! the file itself cannot say: the game, the names of the audio tracks, edits.
 
 use std::collections::HashMap;
@@ -91,7 +91,7 @@ pub struct Speed {
     pub factor: f64,
 }
 
-/// Words over the picture. The page draws them (in Replix's own font, with an outline) and
+/// Words over the picture. The page draws them (in Moki's own font, with an outline) and
 /// keeps the drawing here, so an export lays the very same picture on top and needs no font.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -210,18 +210,33 @@ pub const IMAGE: &[&str] = &["png", "jpg", "jpeg", "webp"];
 /// Exports go here and stay out of the library.
 pub const EXPORTS: &str = "Exports";
 
-const META_DIR: &str = ".replix";
+const META_DIR: &str = ".moki";
+const META_END: &str = ".moki.json";
+/// The same from when Moki was called Replix (up to 0.7.1). A scan moves what it finds there
+/// over; until then, and where it cannot (a drive that is read only), it is read in place.
+const OLD_META_DIR: &str = ".replix";
+const OLD_META_END: &str = ".replix.json";
 
-fn legacy_sidecar(path: &Path) -> PathBuf {
-    path.with_extension(format!(
-        "{}.replix.json",
-        path.extension().and_then(|e| e.to_str()).unwrap_or("")
-    ))
+/// `clip.mp4` with `end` after it.
+fn named(path: &Path, end: &str) -> std::ffi::OsString {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(end);
+    name
 }
 
 fn sidecar(path: &Path) -> PathBuf {
-    let old = legacy_sidecar(path);
-    path.with_file_name(META_DIR).join(old.file_name().unwrap_or_default())
+    path.with_file_name(META_DIR).join(named(path, META_END))
+}
+
+/// Where a clip's sidecar was before: in the old folder, and before that right beside the clip.
+fn old_sidecars(path: &Path) -> [PathBuf; 2] {
+    let name = named(path, OLD_META_END);
+    [path.with_file_name(OLD_META_DIR).join(&name), path.with_file_name(name)]
+}
+
+/// Takes the old folder away once nothing is left in it.
+fn drop_old_meta_dir(path: &Path) {
+    let _ = std::fs::remove_dir(path.with_file_name(OLD_META_DIR));
 }
 
 fn ensure_meta_dir(path: &Path) -> std::io::Result<()> {
@@ -247,13 +262,16 @@ fn read_meta_for_scan(path: &Path, stamps: &HashMap<PathBuf, MetaStamp>) -> Opti
     let stamp = if let Some(&stamp) = stamps.get(&file) {
         stamp
     } else {
-        let old = legacy_sidecar(path);
-        let stamp = *stamps.get(&old)?;
+        let (old, stamp) = old_sidecars(path).into_iter().find_map(|old| stamps.get(&old).map(|&stamp| (old, stamp)))?;
         // Only move files belonging to a clip. A concurrent edit may already have
         // written the new copy. On read-only drives keep using the old one.
         let _held = META_LOCK.lock();
-        if !file.exists() && ensure_meta_dir(path).and_then(|()| std::fs::rename(&old, &file)).is_err() {
-            file = old;
+        if !file.exists() {
+            if ensure_meta_dir(path).and_then(|()| std::fs::rename(&old, &file)).is_err() {
+                file = old;
+            } else {
+                drop_old_meta_dir(path);
+            }
         }
         stamp
     };
@@ -268,9 +286,8 @@ fn read_meta_for_scan(path: &Path, stamps: &HashMap<PathBuf, MetaStamp>) -> Opti
 }
 
 pub fn read_meta(path: &Path) -> Option<Meta> {
-    let text = std::fs::read_to_string(sidecar(path))
-        .or_else(|_| std::fs::read_to_string(legacy_sidecar(path)))
-        .ok()?;
+    let [old, oldest] = old_sidecars(path);
+    let text = [sidecar(path), old, oldest].iter().find_map(|file| std::fs::read_to_string(file).ok())?;
     serde_json::from_str(&text).ok()
 }
 
@@ -309,7 +326,11 @@ pub fn write_meta(path: &Path, meta: &Meta) -> std::io::Result<()> {
     if written.is_err() {
         let _ = std::fs::remove_file(&temp);
     } else {
-        let _ = std::fs::remove_file(legacy_sidecar(path));
+        for old in old_sidecars(path) {
+            if std::fs::remove_file(&old).is_ok() {
+                drop_old_meta_dir(path);
+            }
+        }
         SCAN_CACHE.lock().remove(&file);
     }
     written
@@ -317,7 +338,8 @@ pub fn write_meta(path: &Path, meta: &Meta) -> std::io::Result<()> {
 
 pub fn remove_meta(path: &Path) {
     let _held = META_LOCK.lock();
-    for file in [sidecar(path), legacy_sidecar(path)] {
+    let [old, oldest] = old_sidecars(path);
+    for file in [sidecar(path), old, oldest] {
         let _ = std::fs::remove_file(&file);
         SCAN_CACHE.lock().remove(&file);
     }
@@ -366,7 +388,7 @@ fn scan_dir_entries(root: &Path) -> ScannedDir {
             return;
         }
         let path = entry.path();
-        if path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(".replix.json")) {
+        if path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(META_END) || n.ends_with(OLD_META_END)) {
             out.sidecars.insert(path, (meta.len(), meta.modified().ok()));
             return;
         }
@@ -381,7 +403,7 @@ fn scan_dir_entries(root: &Path) -> ScannedDir {
     let mut folders = vec![root.to_path_buf()];
     for entry in entries.flatten() {
         if metadata(&entry).is_ok_and(|m| m.is_dir()) {
-            if entry.file_name() == EXPORTS || entry.file_name() == META_DIR {
+            if [EXPORTS, META_DIR, OLD_META_DIR].iter().any(|own| entry.file_name() == *own) {
                 continue;
             }
             folders.push(entry.path());
@@ -395,9 +417,11 @@ fn scan_dir_entries(root: &Path) -> ScannedDir {
         }
     }
     for folder in folders {
-        if let Ok(entries) = std::fs::read_dir(folder.join(META_DIR)) {
-            for entry in entries.flatten() {
-                visit_file(entry, true);
+        for dir in [META_DIR, OLD_META_DIR] {
+            if let Ok(entries) = std::fs::read_dir(folder.join(dir)) {
+                for entry in entries.flatten() {
+                    visit_file(entry, true);
+                }
             }
         }
     }
@@ -446,7 +470,7 @@ fn stand_in(path: &Path, root: &Path) -> Meta {
 
 /// Reads a file's header during a scan. That is optional work like thumbnails: it takes
 /// the shared media turn, one file at a time whatever the number of scan threads, gives
-/// way to the editor and stops while Replix is hidden or in the background.
+/// way to the editor and stops while Moki is hidden or in the background.
 fn probe_in_turn(path: &Path) -> anyhow::Result<ffmpeg::MediaInfo> {
     if PROBE_FAILURES.recent(path) {
         anyhow::bail!("could not be read a moment ago");
@@ -532,7 +556,7 @@ fn repair(path: &Path) -> Option<Meta> {
     Some(meta)
 }
 
-/// A file someone put into the folder without Replix: describe it once. The second value
+/// A file someone put into the folder without Moki: describe it once. The second value
 /// says whether the file could be read; if not (a slow drive, or a scan that gave way), the
 /// description is marked unread, and a later scan reads the file. It is read in the shared
 /// media turn, like other optional work.
@@ -591,7 +615,7 @@ pub(crate) fn strip_library_draft(meta: &mut Meta) {
 }
 
 /// Every item, newest first, and whether reading some files had to wait: they are listed
-/// as unread, and a scan once Replix is free again completes them.
+/// as unread, and a scan once Moki is free again completes them.
 pub fn scan(root: &Path, thumbs: &Path) -> (Vec<Item>, bool) {
     let deferred_before = DEFERRED.load(std::sync::atomic::Ordering::Relaxed);
     let ScannedDir { files, sidecars } = scan_dir_entries(root);
@@ -608,7 +632,7 @@ pub fn scan(root: &Path, thumbs: &Path) -> (Vec<Item>, bool) {
         // A file just described without success is not read a second time in this scan.
         let had_sidecar = sidecar_meta.is_some();
         let mut meta = sidecar_meta.unwrap_or_else(|| {
-            // Without a sidecar the file is described from itself. While Replix is hidden
+            // Without a sidecar the file is described from itself. While Moki is hidden
             // only from its name and place; the next scan reads the file.
             if !crate::page_visible() {
                 DEFERRED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -643,10 +667,10 @@ pub fn scan(root: &Path, thumbs: &Path) -> (Vec<Item>, bool) {
             meta,
         }
     };
-    // Reading the sidecars, and probing files Replix has not seen, waits on the disk; a few
+    // Reading the sidecars, and probing files Moki has not seen, waits on the disk; a few
     // threads overlap that. Small libraries are not worth the threads.
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 4);
-    // They take the next file in turn; once Replix is hidden or in the background, all
+    // They take the next file in turn; once Moki is hidden or in the background, all
     // but one stop, and that one finishes the list alone.
     let mut items: Vec<Item> = if files.len() < 64 || workers == 1 {
         files.iter().map(describe).collect()
@@ -779,7 +803,7 @@ pub fn format_duration(seconds: f64) -> String {
 pub fn enforce_limit(root: &Path, limit_bytes: u64) -> bool {
     let all = media_files(root);
     // Runs after every save; the sizes alone usually show there is nothing to do. Every
-    // file takes up room, but only one Replix knows (it has a sidecar) is ever deleted.
+    // file takes up room, but only one Moki knows (it has a sidecar) is ever deleted.
     let mut total: u64 = all.iter().map(|f| f.1).sum();
     if total <= limit_bytes {
         return false;
@@ -817,7 +841,8 @@ pub fn enforce_limit(root: &Path, limit_bytes: u64) -> bool {
 pub fn delete(path: &Path) -> anyhow::Result<()> {
     let _held = META_LOCK.lock();
     platform::bin::put(path)?;
-    for meta in [sidecar(path), legacy_sidecar(path)] {
+    let [old, oldest] = old_sidecars(path);
+    for meta in [sidecar(path), old, oldest] {
         SCAN_CACHE.lock().remove(&meta);
         if meta.exists() && platform::bin::put(&meta).is_err() {
             let _ = std::fs::remove_file(&meta);
@@ -829,7 +854,10 @@ pub fn delete(path: &Path) -> anyhow::Result<()> {
 /// Takes clips back out of the recycle bin, with their sidecars; the newest copy of each
 /// if the bin has several. Says how many clips came back.
 pub fn restore(paths: &[PathBuf]) -> anyhow::Result<usize> {
-    let wanted: Vec<PathBuf> = paths.iter().flat_map(|p| [p.clone(), sidecar(p), legacy_sidecar(p)]).collect();
+    let wanted: Vec<PathBuf> = paths.iter().flat_map(|p| {
+        let [old, oldest] = old_sidecars(p);
+        [p.clone(), sidecar(p), old, oldest]
+    }).collect();
     let clips = platform::bin::restore(paths, &wanted)?;
     if clips == 0 {
         anyhow::bail!(platform::bin::gone());
@@ -888,17 +916,17 @@ pub fn change_tags(tags: &[String], add: &[String], remove: &[String]) -> Vec<St
 pub fn import(root: &Path, source: &Path, folder: &str) -> anyhow::Result<PathBuf> {
     use anyhow::Context;
     let ext = source.extension().and_then(|e| e.to_str()).map(str::to_lowercase).unwrap_or_default();
-    let kind = kind_of(source).with_context(|| crate::i18n::tr("Replix can't show this kind of file"))?;
+    let kind = kind_of(source).with_context(|| crate::i18n::tr("Moki can't show this kind of file"))?;
     if let (Ok(from), Ok(inside)) = (std::fs::canonicalize(source), std::fs::canonicalize(root)) {
         if from.starts_with(inside) {
-            anyhow::bail!(crate::i18n::tr("It's already in your Replix folder"));
+            anyhow::bail!(crate::i18n::tr("It's already in your Moki folder"));
         }
     }
     let modified = std::fs::metadata(source).with_context(|| crate::i18n::tr("The file can't be read"))?.modified().ok();
     let dir = root.join(safe_name(folder));
     std::fs::create_dir_all(&dir)?;
     let stem = safe_name(&source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
-    let part = dir.join(format!(".replix-import-{}-{}.part", std::process::id(), TEMP_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let part = dir.join(format!(".moki-import-{}-{}.part", std::process::id(), TEMP_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     std::fs::copy(source, &part).with_context(|| crate::i18n::tr("Copying failed"))?;
     let _publish = META_LOCK.lock();
     let mut out = dir.join(format!("{stem}.{ext}"));
@@ -942,7 +970,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("replix-test-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -953,17 +981,22 @@ mod tests {
         let root = temp_dir("move-meta");
         let game = root.join("Game");
         std::fs::create_dir_all(&game).unwrap();
-        for folder in [&root, &game] {
+        // From the folder of the old name, and from right beside the clip, as it was before that.
+        for (folder, old) in [(&root, 0), (&game, 1), (&root, 1), (&game, 0)] {
+            let _ = std::fs::remove_dir_all(folder.join(META_DIR));
             let clip = folder.join("clip.mp4");
+            let old = &old_sidecars(&clip)[old];
+            std::fs::create_dir_all(old.parent().unwrap()).unwrap();
             std::fs::write(&clip, b"").unwrap();
             let meta = Meta { title: "Keep me".into(), favorite: true, ..Default::default() };
             let bytes = serde_json::to_vec(&meta).unwrap();
-            std::fs::write(legacy_sidecar(&clip), &bytes).unwrap();
+            std::fs::write(old, &bytes).unwrap();
             assert!(read_meta(&clip).unwrap().favorite);
             let entries = scan_dir_entries(&root);
             assert_eq!(read_meta_for_scan(&clip, &entries.sidecars).unwrap().title, "Keep me");
-            assert!(!legacy_sidecar(&clip).exists());
-            assert_eq!(std::fs::read(folder.join(".replix").join("clip.mp4.replix.json")).unwrap(), bytes);
+            assert!(!old.exists());
+            assert!(!folder.join(OLD_META_DIR).exists(), "the empty folder goes too");
+            assert_eq!(std::fs::read(folder.join(".moki").join("clip.mp4.moki.json")).unwrap(), bytes);
             let again = scan_dir_entries(&root);
             assert!(read_meta_for_scan(&clip, &again.sidecars).unwrap().favorite);
         }
@@ -976,11 +1009,33 @@ mod tests {
         let clip = root.join("clip.mp4");
         std::fs::write(&clip, b"").unwrap();
         std::fs::write(root.join(META_DIR), b"occupied").unwrap();
-        std::fs::write(legacy_sidecar(&clip), serde_json::to_vec(&Meta::default()).unwrap()).unwrap();
+        let old = &old_sidecars(&clip)[0];
+        std::fs::create_dir(old.parent().unwrap()).unwrap();
+        std::fs::write(old, serde_json::to_vec(&Meta::default()).unwrap()).unwrap();
         let entries = scan_dir_entries(&root);
         assert!(read_meta_for_scan(&clip, &entries.sidecars).is_some());
-        assert!(legacy_sidecar(&clip).exists());
+        assert!(old.exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A change to a clip that was not scanned yet: what the old file said is kept, under the new name.
+    #[test]
+    fn a_change_takes_the_old_file_along() {
+        let dir = temp_dir("change-old-meta");
+        let clip = dir.join("clip.mp4");
+        std::fs::write(&clip, b"").unwrap();
+        let old = &old_sidecars(&clip)[0];
+        std::fs::create_dir(old.parent().unwrap()).unwrap();
+        std::fs::write(old, serde_json::to_vec(&Meta { title: "Mine".into(), tags: vec!["win".into()], ..Default::default() }).unwrap()).unwrap();
+        let mut meta = read_meta(&clip).unwrap();
+        meta.favorite = true;
+        write_meta(&clip, &meta).unwrap();
+        let kept = read_meta(&clip).unwrap();
+        assert_eq!((kept.title.as_str(), kept.favorite, kept.tags), ("Mine", true, vec!["win".to_string()]));
+        assert!(!old.parent().unwrap().exists());
+        remove_meta(&clip);
+        assert!(read_meta(&clip).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1004,7 +1059,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Starring a screenshot Replix has no sidecar for yet keeps what it is.
+    /// Starring a screenshot Moki has no sidecar for yet keeps what it is.
     #[test]
     fn a_change_to_an_undescribed_file_keeps_its_kind_title_and_date() {
         let dir = temp_dir("describe");
@@ -1043,7 +1098,7 @@ mod tests {
             .unwrap();
         assert!(made.success());
         write_meta(&clip, &Meta { title: "Mine".into(), unread: true, ..Default::default() }).unwrap();
-        // Repairs are made ahead of time, which needs Replix in use.
+        // Repairs are made ahead of time, which needs Moki in use.
         let (_rounds, _) = crate::media::test_rounds();
         crate::FOCUSED.store(true, std::sync::atomic::Ordering::Relaxed);
         let fixed = repair(&clip);

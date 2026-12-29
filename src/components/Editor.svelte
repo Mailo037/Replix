@@ -73,6 +73,7 @@
   });
 
   onDestroy(() => {
+    ed.rest();
     // A long session's filmstrip and waveforms take a while; nobody needs them now.
     endEditorRound();
     unlisten.then((f) => f());
@@ -142,7 +143,7 @@
   });
 
   // Another program in front, perhaps a game: the preview stops, so the page draws nothing
-  // until Replix is back.
+  // until Moki is back.
   $effect(() => {
     if (!store.focused && untrack(() => ed.playing)) ed.pause();
   });

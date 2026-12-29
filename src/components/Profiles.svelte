@@ -95,7 +95,7 @@
         <div class="body set" transition:unfold>
           <div class="set-row">
             <span class="set-icon"><Icon name="record" /></span>
-            <span class="set-text"><span>{t("Record {name}", { name: p.name })}</span><span class="meta">{t("Off: Replix leaves it alone, even when it looks like a game")}</span></span>
+            <span class="set-text"><span>{t("Record {name}", { name: p.name })}</span><span class="meta">{t("Off: Moki leaves it alone, even when it looks like a game")}</span></span>
             <Switch checked={!p.ignore} label={t("Record {name}", { name: p.name })} onchange={(v) => change(p.exe, { ignore: !v })} />
           </div>
           {#if !p.ignore}
@@ -190,7 +190,7 @@
     width: 20px;
     height: 20px;
   }
-  /* A program Replix leaves alone looks switched off. */
+  /* A program Moki leaves alone looks switched off. */
   .sign.off {
     filter: grayscale(1);
     opacity: 0.5;

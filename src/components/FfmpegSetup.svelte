@@ -5,7 +5,7 @@
   import { t } from "../lib/i18n.svelte";
   import { rise } from "../lib/motion";
 
-  // FFmpeg is not in the installer: on first start Replix downloads it, and records once it is there.
+  // FFmpeg is not in the installer: on first start Moki downloads it, and records once it is there.
   let setup = $state<FfmpegSetup>({ state: "ready" });
 
   onMount(() => {

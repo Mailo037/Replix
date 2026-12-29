@@ -20,7 +20,18 @@
   let ImageViewer = $state<Component<{ items: Item[]; index: number; onclose: () => void }> | null>(null);
   let TagEditor = $state<Component<{ tags: string[]; anchor: DOMRect; onadd: (name: string) => void; onremove: (name: string) => void; onclose: () => void }> | null>(null);
 
-  let { filter, game, tag = null }: { filter: Filter; game: string | null; tag?: string | null } = $props();
+  let {
+    filter,
+    game,
+    tag = null,
+    away = false,
+  }: {
+    filter: Filter;
+    game: string | null;
+    tag?: string | null;
+    /** Another page lies in front. The library stays as it is behind it, so coming back is instant. */
+    away?: boolean;
+  } = $props();
   let query = $state("");
   /** Which screenshot is open in the viewer. */
   let viewing = $state<number | null>(null);
@@ -137,12 +148,12 @@
 
   // Only the tiles near the window exist. A library of thousands of clips would otherwise
   // be thousands of tiles and pictures held in memory, most of them never looked at. Each
-  // day is cut into blocks of a few rows; a block away from view is an empty box of the
+  // day is cut into rows; a row away from view is an empty box of the
   // height its tiles would have, so the scroll bar and position stay as they are.
   const GAP_X = 14;
   const GAP_Y = 16;
   const MIN_TILE = 200;
-  const ROWS = 3;
+  const ROWS = 1;
   /** Under a thumbnail: the gap, the title and the line below it. */
   const TEXT = 45;
 
@@ -172,11 +183,13 @@
   const blockKeys = new WeakMap<Element, string>();
 
   /** Until the observer has looked at a block, the first ones count as in view. */
-  const shown = (block: { key: string; index: number }) => near[block.key] ?? block.index < 2;
+  const shown = (block: { key: string; index: number }) => near[block.key] ?? block.index < 5;
 
   function watch(node: HTMLElement, key: string) {
     observer ??= new IntersectionObserver(
       (seen) => {
+        // Behind another page nothing counts as in view; the tiles wait for the way back.
+        if (away) return;
         for (const entry of seen) {
           const k = blockKeys.get(entry.target);
           if (k !== undefined && near[k] !== entry.isIntersecting) near[k] = entry.isIntersecting;
@@ -224,7 +237,7 @@
     const changed = laid.list === list && laid.count !== count && laid.count > 0;
     laid = { list, count };
     const node = untrack(() => body);
-    if (changed && node && !still()) glide(node);
+    if (changed && node && !untrack(() => away) && !still()) glide(node);
   });
 
   function glide(node: HTMLElement) {
@@ -357,6 +370,7 @@
   let search = $state<HTMLInputElement>();
 
   function onKey(e: KeyboardEvent) {
+    if (away) return;
     const typing = (e.target as HTMLElement).closest("input, textarea, select");
     if (viewing !== null) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -545,6 +559,7 @@
 
 <style>
   .library {
+    position: relative;
     flex: 1;
     min-width: 0;
     min-height: 0;
@@ -634,15 +649,36 @@
     display: flex;
     flex-direction: column;
     gap: 22px;
-    mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 calc(100% - 28px), transparent 100%);
+    /* The fades of .scroll would have the whole list drawn through a mask on every frame. Here
+       the sheet's own colour is laid over its two ends instead, which looks the same. */
+    mask-image: none;
     animation: none;
+  }
+  .library::before,
+  .library::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .library::before {
+    top: var(--bar);
+    height: 6px;
+    background: linear-gradient(to bottom, var(--canvas), transparent);
+  }
+  .library::after {
+    bottom: 0;
+    height: 28px;
+    background: linear-gradient(to top, var(--canvas), transparent);
   }
   .group {
     display: flex;
     flex-direction: column;
     gap: 6px;
   }
-  /* A few rows of a day. Away from view it is an empty box of the same height (see `days`);
+  /* A row of a day. Away from view it is an empty box of the same height (see `days`);
      the gap between blocks is the gap between rows, so a day reads as one grid. */
   .block {
     flex: none;

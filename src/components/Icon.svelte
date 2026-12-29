@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  // Replix's own icons: 20×20, one 1.7 stroke in currentColor, and round everywhere. Every
+  // Moki's own icons: 20×20, one 1.7 stroke in currentColor, and round everywhere. Every
   // corner is rounded off, so boxes, triangles and stars sit next to circles without looking
   // harder than them. The rules for adding one are in AGENTS.md under "Icons".
 

@@ -1,4 +1,4 @@
-//! Replix in other languages. English is the source: a text is looked up by its English
+//! Moki in other languages. English is the source: a text is looked up by its English
 //! wording in `src/locales/<code>.json`, the same files the page uses, and stays English
 //! where a translation is missing. `{name}` in a text is filled in by `trf`.
 
@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use parking_lot::RwLock;
 
-/// Every language Replix speaks, by code, with its catalog. English has entries only
+/// Every language Moki speaks, by code, with its catalog. English has entries only
 /// where a text has plural forms.
 const CATALOGS: &[(&str, &str)] = &[
     ("en", include_str!("../../src/locales/en.json")),
@@ -27,7 +27,7 @@ const CATALOGS: &[(&str, &str)] = &[
 type Catalog = HashMap<String, String>;
 
 /// A text in a catalog is a string, or its plural forms by category ("one", "few",
-/// "other" and so on). Replix's own texts need no plurals, so they take "other".
+/// "other" and so on). Moki's own texts need no plurals, so they take "other".
 fn parse(json: &str) -> Catalog {
     let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(json) else {
         return Catalog::new();
@@ -57,7 +57,7 @@ pub fn resolve(setting: &str) -> &'static str {
     }
 }
 
-/// The closest language Replix has to a locale name like "de-AT" or "pt-PT".
+/// The closest language Moki has to a locale name like "de-AT" or "pt-PT".
 fn matching(locale: &str) -> &'static str {
     let lower = locale.to_lowercase().replace('_', "-");
     if let Some((code, _)) = CATALOGS.iter().find(|(code, _)| code.to_lowercase() == lower) {

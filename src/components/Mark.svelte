@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The Replix mark: a play symbol with two bars behind it, the moment that has just passed.
+  // The Moki mark: a play symbol with two bars behind it, the moment that has just passed.
   // The same shape as the app icon (scripts/icons.mjs), in one flat colour. How much each part
-  // is lit (0 to 1) can say something: the recorder's state, or how far the setup is.
+  // is lit (0 to 1) can say something: the recorder's state.
   let {
     size = 19,
     color = "var(--accent)",

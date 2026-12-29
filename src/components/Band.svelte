@@ -127,8 +127,6 @@
     else if (e.key === "End") next = LENGTHS[LENGTHS.length - 1];
     if (next === undefined) return;
     e.preventDefault();
-    // In the setup the arrows also turn the page.
-    e.stopPropagation();
     choose(next);
   }
 

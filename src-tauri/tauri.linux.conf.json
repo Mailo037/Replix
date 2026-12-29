@@ -4,10 +4,14 @@
     "targets": ["deb", "rpm", "appimage"],
     "linux": {
       "deb": {
-        "depends": ["ffmpeg", "pulseaudio-utils", "xclip | wl-clipboard"]
+        "depends": ["ffmpeg", "pulseaudio-utils", "xclip | wl-clipboard"],
+        "provides": ["replix"],
+        "conflicts": ["replix"],
+        "replaces": ["replix"]
       },
       "rpm": {
-        "depends": ["/usr/bin/ffmpeg", "pulseaudio-utils", "(xclip or wl-clipboard)"]
+        "depends": ["/usr/bin/ffmpeg", "pulseaudio-utils", "(xclip or wl-clipboard)"],
+        "obsoletes": ["replix"]
       }
     }
   }

@@ -11,7 +11,7 @@ use crate::{platform, AppState};
 pub enum Chime {
     /// A clip, screenshot or marker was taken, or a session started or stopped: two notes up.
     Done,
-    /// The key did nothing (Replix is not recording): one low note.
+    /// The key did nothing (Moki is not recording): one low note.
     Refused,
 }
 
@@ -23,8 +23,8 @@ pub fn play(app: &AppHandle, chime: Chime) {
         return;
     }
     let (wav, name) = match chime {
-        Chime::Done => (done(), "replix-done.wav"),
-        Chime::Refused => (refused(), "replix-refused.wav"),
+        Chime::Done => (done(), "moki-done.wav"),
+        Chime::Refused => (refused(), "moki-refused.wav"),
     };
     // Systems that play from a file get one in the cache, written once.
     let file = app.path().app_cache_dir().unwrap_or_else(|_| std::env::temp_dir()).join(name);

@@ -1,4 +1,4 @@
-//! Recording controls, devices and what Replix knows about the PC.
+//! Recording controls, devices and what Moki knows about the PC.
 
 use std::sync::atomic::Ordering;
 
@@ -100,6 +100,12 @@ pub fn report_focus(focused: bool) {
     media::wake();
 }
 
+/// Whether the page is in the middle of something and its window has to stay when hidden.
+#[tauri::command]
+pub fn keep_page(keep: bool) {
+    crate::shell::keep_page(keep);
+}
+
 #[tauri::command]
 pub fn save_clip_now(state: State<AppState>) {
     state.recorder.send(Command::SaveClip);
@@ -118,9 +124,16 @@ pub fn set_toast_visible(window: tauri::WebviewWindow, visible: bool) -> tauri::
             platform::show_passive(&window);
         } else {
             platform::hide_passive(&window)?;
+            crate::shell::toast_put_away(window.app_handle());
         }
     }
     Ok(())
+}
+
+/// The toast page listens for notes now; the one it was made for is sent to it.
+#[tauri::command]
+pub fn toast_loaded(app: AppHandle) {
+    crate::shell::toast_loaded(&app);
 }
 
 /// Shows a sample in the chosen corner, without the note inside the app.

@@ -45,7 +45,7 @@
   });
 
   function add(tag = draft) {
-    // As Replix keeps it: no leading #, spaces collapsed, at most 32 characters.
+    // As Moki keeps it: no leading #, spaces collapsed, at most 32 characters.
     const tidy = tag.trim().replace(/^#+/, "").replace(/\s+/g, " ").slice(0, 32);
     draft = "";
     if (tidy && !has(tidy)) onadd(tidy);

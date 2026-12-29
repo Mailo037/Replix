@@ -81,7 +81,7 @@ pub fn input_devices() -> Vec<InputDevice> {
 
 fn parec() -> Command {
     let mut cmd = Command::new("parec");
-    cmd.args(["--raw", "--format=float32le", "--latency-msec=20", "--client-name=Replix"]);
+    cmd.args(["--raw", "--format=float32le", "--latency-msec=20", "--client-name=Moki"]);
     cmd.arg(format!("--rate={RATE}")).arg(format!("--channels={CHANNELS}"));
     cmd
 }

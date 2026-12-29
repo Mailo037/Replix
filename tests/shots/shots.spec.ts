@@ -90,7 +90,7 @@ const items: Item[] = [
 
 const settings: Settings = {
   ...testSettings,
-  clipsDir: "C:\\Users\\you\\Videos\\Replix",
+  clipsDir: "C:\\Users\\you\\Videos\\Moki",
   quality: "high",
 };
 
@@ -125,10 +125,10 @@ async function makeMedia(browser: Browser) {
   ]);
 }
 
-/** FFmpeg from FFMPEG, the PATH, or the copy Replix downloaded on Windows. */
+/** FFmpeg from FFMPEG, the PATH, or the copy Moki downloaded on Windows. */
 function ffmpeg(): string {
   if (process.env.FFMPEG) return process.env.FFMPEG;
-  const local = process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "app.replix", "ffmpeg");
+  const local = process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "app.moki", "ffmpeg");
   if (local && existsSync(local)) {
     for (const version of readdirSync(local).sort().reverse()) {
       const exe = join(local, version, "ffmpeg.exe");
@@ -257,13 +257,8 @@ test("settings", async ({ page }) => {
 });
 
 test("setup", async ({ page }) => {
-  // Without motion each step stands where it lands.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, { onboarded: false });
   await expect(page.getByRole("heading", { name: "Never miss the moment" })).toBeVisible();
-  await shoot(page, "setup-welcome");
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-  await page.getByRole("button", { name: /Alt\s*\+\s*C/ }).click();
-  await expect(page.getByText("That's it.")).toBeVisible();
-  await shoot(page, "setup-key");
+  await shoot(page, "setup");
 });

@@ -5,7 +5,7 @@ const motion = $state({ still: query?.matches ?? false });
 query?.addEventListener("change", (e) => (motion.still = e.matches));
 
 /**
- * A counter that goes up every `every` ms while `active()` holds and Replix is in front.
+ * A counter that goes up every `every` ms while `active()` holds and Moki is in front.
  * For slow, decorative motion: a CSS animation keeps the page drawing every frame, even
  * in steps, where this wakes it only when something changes. Call it while a component
  * is set up.

@@ -1,4 +1,4 @@
-//! Everything Replix needs from the operating system: windows, processes, monitors, how
+//! Everything Moki needs from the operating system: windows, processes, monitors, how
 //! FFmpeg grabs the picture, and small things like free disk space.
 //!
 //! The rest of the app only talks to this module. Each system has its own file with the
@@ -40,7 +40,7 @@ pub struct WindowInfo {
     pub fullscreen: bool,
 }
 
-/// A hotkey to ask the desktop for: what it is called, what it does, and the keys Replix
+/// A hotkey to ask the desktop for: what it is called, what it does, and the keys Moki
 /// would like for it ("Alt+C").
 #[derive(Debug, Clone, PartialEq)]
 pub struct DesktopHotkey {
@@ -212,6 +212,7 @@ const NOT_GAMES: &[&str] = &[
     "slack.exe",
     "windowsterminal.exe",
     "claude.exe",
+    "moki.exe",
     "replix.exe",
     "ffmpeg.exe",
     "photos.exe",
@@ -263,6 +264,7 @@ const NOT_GAMES: &[&str] = &[
     "gwenview",
     "xorg",
     "xwayland",
+    "moki",
     "replix",
     "ffmpeg",
     // macOS

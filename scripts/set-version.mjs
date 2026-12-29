@@ -13,7 +13,7 @@ const edit = (path, change) => writeFileSync(path, change(readFileSync(path, "ut
 edit("package.json", (t) => t.replace(/"version": "[^"]+"/, `"version": "${version}"`));
 edit("src-tauri/tauri.conf.json", (t) => t.replace(/"version": "[^"]+"/, `"version": "${version}"`));
 edit("src-tauri/Cargo.toml", (t) => t.replace(/^version = "[^"]+"/m, `version = "${version}"`));
-edit("src-tauri/Cargo.lock", (t) => t.replace(/(name = "replix"\r?\nversion = )"[^"]+"/, `$1"${version}"`));
+edit("src-tauri/Cargo.lock", (t) => t.replace(/(name = "moki"\r?\nversion = )"[^"]+"/, `$1"${version}"`));
 
 // --follow-tags only sends annotated tags, so the tag gets -a and a message.
 console.log(`Version ${version}. Next: commit, then git tag -a v${version} -m "Release ${version}" && git push --follow-tags`);

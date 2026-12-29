@@ -9,7 +9,7 @@ const EXTENSIONS = ["mp4", "mkv", "mov", "webm", "png", "jpg", "jpeg", "webp"];
 
 /**
  * Copies videos and pictures into the library. Files already in the clips folder are left
- * out quietly: dragging a tile and letting go over Replix itself is no import.
+ * out quietly: dragging a tile and letting go over Moki itself is no import.
  */
 export async function importPaths(paths: string[]) {
   const root = store.settings?.clipsDir ?? "";
@@ -25,7 +25,7 @@ export async function importPaths(paths: string[]) {
     } else if (count) {
       store.notify(t("Import finished"), t("{n} added to the library", { n: count }));
     } else {
-      store.notify(t("Nothing imported"), t("No videos or pictures Replix can show."));
+      store.notify(t("Nothing imported"), t("No videos or pictures Moki can show."));
     }
   } catch (e) {
     store.notify(t("Import failed"), String(e));

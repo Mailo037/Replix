@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
 import type { AppWindow, Codec, EditorData, Item, LiveMarks, Monitor, Settings, Status } from "../../src/lib/api";
 
-// The page talks to Replix's Rust side through Tauri. In these tests a stand-in answers
-// instead: it is put into the page before Replix's own scripts run, answers the commands
-// from the fixtures below, records every call, and can send events the way Replix would.
+// The page talks to Moki's Rust side through Tauri. In these tests a stand-in answers
+// instead: it is put into the page before Moki's own scripts run, answers the commands
+// from the fixtures below, records every call, and can send events the way Moki would.
 
 const FIXTURES = "/tests/fixtures";
 
@@ -23,7 +23,7 @@ export const settings: Settings = {
   micVolume: 1,
   micNoiseSuppression: true,
   captureCursor: false,
-  clipsDir: "/home/test/Videos/Replix",
+  clipsDir: "/home/test/Videos/Moki",
   storageLimitGb: 0,
   hotkeys: { clip: "Alt+C", screenshot: "Alt+S", session: "Alt+X", marker: "Alt+M" },
   accent: "#D5D5DB",
@@ -105,7 +105,7 @@ export interface Fixture {
   apps: AppWindow[];
   mics: { id: string; name: string; default: boolean }[];
   status: Status;
-  /** The running session's markers, as Replix keeps them. */
+  /** The running session's markers, as Moki keeps them. */
   liveMarks: LiveMarks | null;
   /** Opening a clip takes this long, in milliseconds, with progress on the way, as a long session's first open. */
   slowOpen: number;
@@ -158,6 +158,8 @@ export async function mockTauri(page: Page, data: Fixture = fixture()) {
     const answer = (cmd: string, args: Record<string, any>): unknown => {
       switch (cmd) {
         case "set_toast_visible":
+        case "toast_loaded":
+        case "keep_page":
           return null;
         case "plugin:event|listen": {
           const list = listeners.get(args.event) ?? [];
@@ -170,7 +172,7 @@ export async function mockTauri(page: Page, data: Fixture = fixture()) {
         case "get_settings":
           return [state.settings, settingsRevision];
         case "set_settings":
-          // Like Replix: the newest revision it was sent is the one in effect.
+          // Like Moki: the newest revision it was sent is the one in effect.
           state.settings = args.settings;
           settingsRevision = Math.max(settingsRevision, args.revision);
           return settingsRevision;
@@ -181,7 +183,7 @@ export async function mockTauri(page: Page, data: Fixture = fixture()) {
         case "mark_session":
         case "edit_session_marker":
         case "remove_session_marker": {
-          // Like Replix: the session's markers change, and the page hears all of them.
+          // Like Moki: the session's markers change, and the page hears all of them.
           const marks = state.liveMarks;
           if (!marks) return null;
           const at = cmd === "mark_session" ? Math.max(0, Math.round((Date.now() - marks.since) / 100) / 10 - args.ago) : args.at;
@@ -227,15 +229,15 @@ export async function mockTauri(page: Page, data: Fixture = fixture()) {
         case "storage_info":
           return { clips: 2_000_000_000, exports: 0, free: 200_000_000_000 };
         case "export_clip":
-          return "/home/test/Videos/Replix/Exports/clip.mp4";
+          return "/home/test/Videos/Moki/Exports/clip.mp4";
         case "combine_clips":
-          // Like Replix: progress first, then the new clip's id.
+          // Like Moki: progress first, then the new clip's id.
           return new Promise((resolve) => {
             setTimeout(() => window.__emit("export-progress", [args.ticket, 0.5]), 50);
             setTimeout(() => resolve("montage"), 400);
           });
         case "tag_items": {
-          // Like Replix: the clips change, and the page hears which fields did.
+          // Like Moki: the clips change, and the page hears which fields did.
           const patch: [string, { tags: string[] }][] = [];
           for (const item of state.items) {
             if (!args.ids.includes(item.id)) continue;

@@ -1,6 +1,6 @@
 # Design
 
-How Replix looks and why. The values live in `src/app.css`; the icon rules are in
+How Moki looks and why. The values live in `src/app.css`; the icon rules are in
 [AGENTS.md](AGENTS.md) under "Icons". What the app is for is in [PRODUCT.md](PRODUCT.md).
 
 ## Design language
@@ -28,9 +28,8 @@ How Replix looks and why. The values live in `src/app.css`; the icon rules are i
   down. When a clip comes or goes, the others glide to their new places. What is pressed gives
   way a little. With motion reduced, things only fade or stand where they land.
 - **Signature**: the mark is the recorder. At the left of the top line its two bars light up
-  in turn while Replix keeps the last moments. Paused, a pause sign takes its place; when
-  recording fails, a red alert with the words in red. In the setup it fills up in two steps:
-  the bars, then the play symbol. Its two bars stand in front of the open page; drawn out to a band it shows how much a clip holds.
+  in turn while Moki keeps the last moments. Paused, a pause sign takes its place; when
+  recording fails, a red alert with the words in red. Its two bars stand in front of the open page; drawn out to a band it shows how much a clip holds.
 - **Never**: cards around cards, a box behind an icon, pills, labels on top of a clip's
   picture, a second bar under the first, frames around what is chosen, gradients for looks.
 
@@ -77,7 +76,7 @@ in the library and in the settings.
   nothing runs yet, none when recording is off or fails. `kept()` reads that from the
   recorder's state; the band never shows a value of its own. It stands where a clip's length is
   chosen or explained: in the recording menu, in the settings, in the library before the
-  first clip and in the setup step about the key. In the menu it writes the length only when
+  first clip and in the setup. In the menu it writes the length only when
   neither the sentence nor a button there says it.
 - The band is also a control (`onpick`): a click or a drag on it picks the length whose end is
   nearest, and the arrow keys go one length up or down. Under the pointer it shows what that
@@ -97,7 +96,7 @@ in the library and in the settings.
   middle of the page, never side by side; only the settings are centred. This is the only page with panels; none lies inside another.
 - Every choice here lies on a faint well (`--well`, only inside `set-page`), so the page shows at
   once what can be changed. A choice out of several is a `Select`, never a row of buttons; the one
-  Replix comes with says "(default)" (`markDefault` in `src/lib/format.ts`).
+  Moki comes with says "(default)" (`markDefault` in `src/lib/format.ts`).
 - The band stands between the name and the clip length. A choice that follows from another (which
   display, which app) gets a row and a name of its own below it.
 - An opened program lies on a light fill with everything that belongs to it.

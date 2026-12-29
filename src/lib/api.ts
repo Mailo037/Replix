@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { work } from "./work.svelte";
 
 export type Kind = "clip" | "session" | "screenshot";
 export type TrackKind = "game" | "app" | "mic" | "desktop";
@@ -88,7 +89,7 @@ export interface Item {
   draft: Draft | null;
   favorite: boolean;
   seen: boolean;
-  /** Replix could not read the file yet; its length and size follow on a later scan. */
+  /** Moki could not read the file yet; its length and size follow on a later scan. */
   unread: boolean;
   /** Moments marked while recording or in the editor. */
   markers?: Marker[];
@@ -180,7 +181,7 @@ export interface Settings {
   accent: string;
   /** Background colours; see lib/themes. */
   theme: string;
-  /** The look the colours were saved under; only passed back, Replix's Rust side reads it. */
+  /** The look the colours were saved under; only passed back, Moki's Rust side reads it. */
   look: number;
   launchAtStartup: boolean;
   closeToTray: boolean;
@@ -293,13 +294,13 @@ export type Preset = "original" | "discord" | "gif" | "tracks";
 let changes: Promise<unknown> = Promise.resolve();
 
 /**
- * Library changes go to Replix one at a time, each once the one before it is done, so
+ * Library changes go to Moki one at a time, each once the one before it is done, so
  * they land in the order they were made: two quick saves of a draft never swap.
  */
 function inOrder<T>(change: () => Promise<T>): Promise<T> {
   const next = changes.then(change, change);
   changes = next.catch(() => {});
-  return next;
+  return work.during(next);
 }
 
 /** Getting FFmpeg onto the PC on first start (and after an update that pins a new one). */
@@ -346,7 +347,7 @@ export const api = {
   tagItems: (ids: string[], add: string[], remove: string[]) => inOrder(() => invoke<void>("tag_items", { ids, add, remove })),
   setMarkers: (id: string, markers: Marker[]) => inOrder(() => invoke<void>("set_markers", { id, markers })),
   /** Copies videos and pictures (or the ones in a folder) into the library. */
-  importFiles: (paths: string[]) => invoke<Imported>("import_files", { paths }),
+  importFiles: (paths: string[]) => work.during(invoke<Imported>("import_files", { paths })),
   /** Says where the files were, for `restoreItems`. */
   deleteItems: (ids: string[]) => inOrder(() => invoke<string[]>("delete_items", { ids })),
   restoreItems: (paths: string[]) => inOrder(() => invoke<number>("restore_items", { paths })),
@@ -355,14 +356,16 @@ export const api = {
   openClipsFolder: () => invoke<void>("open_clips_folder"),
   /** `ticket` names this export in its "export-progress" events. */
   exportClip: (id: string, title: string, request: Draft & { preset: Preset }, ticket: number) =>
-    invoke<string>("export_clip", { id, title, request, ticket }),
-  /** Tells Replix whether the page has the focus; its work ahead of time goes by this. */
+    work.during(invoke<string>("export_clip", { id, title, request, ticket })),
+  /** Tells Moki whether the page has the focus; its work ahead of time goes by this. */
   reportFocus: (focused: boolean) => invoke<void>("report_focus", { focused }),
+  /** Tells Moki whether the window, closed to the tray, has to stay for what the page is doing. */
+  keepPage: (keep: boolean) => invoke<void>("keep_page", { keep }),
   /** Joins clips, oldest first, into a new clip; says its id. Progress comes as "export-progress" for `ticket`. */
-  combineClips: (ids: string[], title: string, ticket: number) => invoke<string>("combine_clips", { ids, title, ticket }),
+  combineClips: (ids: string[], title: string, ticket: number) => work.during(invoke<string>("combine_clips", { ids, title, ticket })),
   /** Stops an export, running or still waiting for its turn. */
   cancelExport: (ticket: number) => invoke<void>("cancel_export", { ticket }),
-  saveFrame: (id: string, time: number) => invoke<string>("save_frame", { id, time }),
+  saveFrame: (id: string, time: number) => work.during(invoke<string>("save_frame", { id, time })),
   saveClipNow: () => invoke<void>("save_clip_now"),
   takeScreenshot: () => invoke<void>("take_screenshot"),
   toggleSession: () => invoke<void>("toggle_session"),
@@ -379,9 +382,12 @@ export const api = {
   previewToast: () => invoke<void>("preview_toast"),
   previewSound: () => invoke<void>("preview_sound"),
   hotkeyConflicts: () => invoke<string[]>("hotkey_conflicts"),
-  pauseHotkeys: (paused: boolean) => invoke<void>("pause_hotkeys", { paused }),
+  pauseHotkeys: (paused: boolean) => {
+    work.hotkeysPaused = paused;
+    return invoke<void>("pause_hotkeys", { paused });
+  },
   extractTrack: (id: string, track: number, title: string, start: number, end: number) =>
-    invoke<string>("extract_track", { id, track, title, start, end }),
+    work.during(invoke<string>("extract_track", { id, track, title, start, end })),
   checkHotkey: (keys: string) => invoke<"free" | "taken" | "invalid">("check_hotkey", { keys }),
   listMics: () => invoke<InputDevice[]>("list_mics"),
   storageInfo: () => invoke<StorageInfo>("storage_info"),
@@ -389,7 +395,7 @@ export const api = {
   copyItems: (ids: string[]) => invoke<void>("copy_items", { ids }),
   copyPath: (path: string) => invoke<void>("copy_path", { path }),
   /** Uploads to a temporary host and copies the link; returns the link. */
-  shareLink: (path: string) => invoke<string>("share_link", { path }),
+  shareLink: (path: string) => work.during(invoke<string>("share_link", { path })),
   startMicTest: (device: string | null) => invoke<void>("start_mic_test", { device }),
   stopMicTest: () => invoke<void>("stop_mic_test"),
 };

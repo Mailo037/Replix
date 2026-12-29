@@ -644,7 +644,7 @@ pub(crate) fn export_with(
         if !texts.is_empty() {
             static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let dir = std::env::temp_dir().join(format!("replix-text-{}-{n}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("moki-text-{}-{n}", std::process::id()));
             std::fs::create_dir_all(&dir)?;
             text_files.0 = Some(dir.clone());
             let info = match probed.as_ref() {
@@ -1031,7 +1031,7 @@ impl Drop for Reaped {
 }
 
 /// A track's loudness over time, 0 to 1, made once and kept with its preview material.
-/// FFmpeg streams the decoded track at 48 kHz, the rate Replix records at, with all of its
+/// FFmpeg streams the decoded track at 48 kHz, the rate Moki records at, with all of its
 /// channels, and only the loudest sample of any channel per bar is kept: memory stays the
 /// same for a one-hour session as for a short clip, and neither opposite channels nor high
 /// notes are lost to mixing or resampling. The whole track is still decoded once, so it is made only
@@ -1206,7 +1206,7 @@ fn count_peaks(mut input: impl std::io::Read, frames: usize, channels: usize) ->
 
 /// Copies each audio track of a clip into a file of its own. They are written under other
 /// names and renamed once all are whole: a track's own name is how a later open tells it
-/// is there, so one cut short by a stop, a pause or Replix quitting must never carry it.
+/// is there, so one cut short by a stop, a pause or Moki quitting must never carry it.
 /// `duration` is the clip's length, to say how far it got.
 fn split_tracks(path: &Path, audio: &[PathBuf], need: u64, duration: f64, report: &(dyn Fn(Preparing) + Sync)) -> Result<()> {
     let part = |out: &PathBuf| out.with_extension("part.m4a");
@@ -1245,7 +1245,7 @@ mod tests {
     /// Material of clips that are gone, or long unopened, is removed; what is in use stays.
     #[test]
     fn editor_material_of_gone_and_unused_clips_is_removed() {
-        let root = std::env::temp_dir().join(format!("replix-prune-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("moki-prune-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let week = std::time::Duration::from_secs(7 * 24 * 60 * 60);
         let make = |id: &str, age: std::time::Duration| {
@@ -1282,7 +1282,7 @@ mod tests {
         if ffmpeg::missing_for_test() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("replix-tracks-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-tracks-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let clip = dir.join("clip.mp4");
@@ -1369,7 +1369,7 @@ mod tests {
         if ffmpeg::missing_for_test() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("replix-slow-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-slow-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let clip = sample_clip(&dir);
@@ -1402,7 +1402,7 @@ mod tests {
         if ffmpeg::missing_for_test() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("replix-silent-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-silent-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let clip = sample_clip(&dir);
@@ -1436,7 +1436,7 @@ mod tests {
         if ffmpeg::missing_for_test() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("replix-text-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-text-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let clip = sample_clip(&dir);
@@ -1557,7 +1557,7 @@ mod tests {
         if ffmpeg::missing_for_test() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("replix-split-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-split-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let clip = dir.join("clip.mp4");
@@ -1600,7 +1600,7 @@ mod tests {
         if ffmpeg::missing_for_test() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("replix-wave-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-wave-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let audio = dir.join("a0.m4a");
@@ -1661,7 +1661,7 @@ mod tests {
         // itself is started here, on a pipe nobody ever writes to, so the watch over the
         // decoding is what has to end it, not the header check before it.
         let round = round + 1;
-        let name = format!("replix-test-stall-{}", std::process::id());
+        let name = format!("moki-test-stall-{}", std::process::id());
         let pipe = crate::pipe::PipeServer::create(&name).unwrap();
         let stall = PathBuf::from(&pipe.path);
         let wanted = || media::Demand::new(round).wanted();
@@ -1685,7 +1685,7 @@ mod tests {
         if ffmpeg::missing_for_test() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("replix-copy-export-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-copy-export-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let clip = sample_clip(&dir);

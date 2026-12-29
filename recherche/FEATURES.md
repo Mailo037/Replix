@@ -1,4 +1,4 @@
-# Replix – Features und Recherche
+# Moki – Features und Recherche
 
 Stand: 3. November 2026. Die Angaben zu anderen Apps stammen meist von deren eigenen Seiten oder aus Vergleichsartikeln von Konkurrenten. Nimm sie als Herstellerangaben, nicht als getestet.
 
@@ -14,11 +14,11 @@ Stand: 3. November 2026. Die Angaben zu anderen Apps stammen meist von deren eig
 | **SteelSeries Moments** | Clip-App von SteelSeries | Auto-Clip pro Spiel mit wählbaren Events (Headshot, Rundensieg, Clutch …), Marker auf der Zeitleiste, Favoriten mit Stern, Galerie nach Spiel und Tag, Trimmen ohne Qualitätsverlust, Montagen, Upload zu YouTube/Discord/Reddit/X. Chat ist nur getrennt, wenn er über ein eigenes Ausgabegerät läuft |
 | **Insights Capture** | Clip-App mit Team-Review | Auto-Clip in sehr vielen Spielen, Lesezeichen auf der Zeitleiste, Clips zusammenführen, Kommentare mit Zeitstempel fürs Team |
 | **OBS Studio** (Replay Buffer) | Profi-Aufnahmeprogramm | Ton pro Programm (ab Windows 10 2004), mehrere Spuren, alles einstellbar, aber kompliziert und ohne Bibliothek |
-| **ClipFlow** (Open Source, MIT) | Rust + Tauri v2, wie Replix | Alt+C speichert, Puffer im Grafikspeicher, DXGI-Aufnahme, Hardware-Encoder (NVENC/AMF/QSV), Profile pro Spiel, Trimmen ohne Neu-Kodierung, Galerie mit Favoriten und Tags, erholt sich nach Auflösungswechsel oder Treiber-Reset, GIF-Export. Spiel und Mikro landen gemischt in einer Spur |
+| **ClipFlow** (Open Source, MIT) | Rust + Tauri v2, wie Moki | Alt+C speichert, Puffer im Grafikspeicher, DXGI-Aufnahme, Hardware-Encoder (NVENC/AMF/QSV), Profile pro Spiel, Trimmen ohne Neu-Kodierung, Galerie mit Favoriten und Tags, erholt sich nach Auflösungswechsel oder Treiber-Reset, GIF-Export. Spiel und Mikro landen gemischt in einer Spur |
 | **Ember Replay** (Open Source) | Rust + Tauri, nutzt den OBS-Kern (libobs) | Bleibt im Tray, F9 speichert, bis zu 5 Audioquellen mit eigener Lautstärke |
 | **Cap** (Open Source, AGPL) | Bildschirmrekorder in Rust + Tauri | Kein Gaming-Tool, aber gute Referenz für Aufbau und Editor |
 
-## Was Replix können sollte
+## Was Moki können sollte
 
 ### Muss (erste Version)
 
@@ -73,7 +73,7 @@ Screenshots liegen in `recherche/ui/`.
 - **Outplayed** (`outplayed.jpg`): Schmale Symbolleiste links, Matches als Leiste oben, das Video groß in der Mitte.
 - **Medal**: Bibliothek als Startseite, Editor öffnet sich pro Clip, dazu viel Community (Feed, Profile). Ein brauchbarer Screenshot war auf der Website nicht abrufbar.
 
-Für Replix heißt das: Bibliothek als Startseite (passt zu unseren Entwürfen), Marker auf der Zeitleiste übernehmen, Einstellungen in ein eigenes Fenster statt auf die Hauptseite.
+Für Moki heißt das: Bibliothek als Startseite (passt zu unseren Entwürfen), Marker auf der Zeitleiste übernehmen, Einstellungen in ein eigenes Fenster statt auf die Hauptseite.
 
 ## Technik-Hinweise (Windows)
 - **Bild:** Windows Graphics Capture für Fenster und Spiele, DXGI Desktop Duplication für den ganzen Bildschirm (nutzt ClipFlow).

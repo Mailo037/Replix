@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, type Component } from "svelte";
+  import { api } from "./lib/api";
   import { store } from "./lib/store.svelte";
   import FfmpegSetup from "./components/FfmpegSetup.svelte";
   import Icon from "./components/Icon.svelte";
@@ -10,6 +11,8 @@
   import { importPaths } from "./lib/importing";
   import { t } from "./lib/i18n.svelte";
   import { fade, rise } from "./lib/motion";
+  import { updates } from "./lib/updates.svelte";
+  import { work } from "./lib/work.svelte";
 
   // Heavy secondary screens are loaded on demand so startup parses only the shell and
   // library; once loaded, each stays cached in memory for instant switches.
@@ -32,6 +35,13 @@
     } else if (name === "live" && !LiveView) {
       import("./components/LiveSession.svelte").then((m) => (LiveView = m.default));
     }
+  });
+
+  // Closed to the tray, the window goes after a while and gives its memory back. Not out of the
+  // editor or the first start, and not while the page is busy: that would be lost.
+  const keep = $derived(!store.settings?.onboarded || store.view.name === "editor" || updates.phase === "downloading" || work.busy);
+  $effect(() => {
+    api.keepPage(keep).catch(() => {});
   });
 
   let error = $state<string | null>(null);
@@ -62,6 +72,23 @@
   /** The library and the settings have a rail; there the sheet leaves a strip of the desk free. */
   const rail = $derived(!error && store.settings?.onboarded !== false && !focused());
 
+  /** The list the library shows, or showed last while another page is open. */
+  const list = $derived(store.view.name === "library" ? store.view : store.lastLibrary);
+  const away = $derived(store.view.name !== "library");
+
+  // The other screens are fetched once the library stands, so the first click on one does not
+  // wait for it. Not beside a game: only while Moki has the focus.
+  let fetched = false;
+  $effect(() => {
+    if (fetched || !store.loaded || !store.focused || !store.settings?.onboarded) return;
+    const later = setTimeout(() => {
+      fetched = true;
+      import("./components/Editor.svelte").then((m) => (EditorView ??= m.default));
+      import("./components/Settings.svelte").then((m) => (SettingsView ??= m.default));
+    }, 1200);
+    return () => clearTimeout(later);
+  });
+
   /** Key only on top-level screen (and clip id in editor) so filter/game/tag switches keep Library mounted. */
   const page = $derived(store.view.name === "editor" ? `editor:${store.view.id}` : store.view.name);
 </script>
@@ -71,7 +98,7 @@
 
   <div class="body">
     {#if error}
-      <p class="meta broken">{t("Replix could not start: {error}", { error })}</p>
+      <p class="meta broken">{t("Moki could not start: {error}", { error })}</p>
     {:else if store.settings && !store.settings.onboarded}
       {#if OnboardingView}<OnboardingView />{/if}
     {:else}
@@ -79,18 +106,25 @@
         <Sidebar />
       {/if}
       <main>
-        {#key page}
-          <div class="page">
-            {#if store.view.name === "library"}
-              <Library filter={store.view.filter} game={store.view.game} tag={store.view.tag ?? null} />
-            {:else if store.view.name === "editor"}
-              {#if EditorView}<EditorView id={store.view.id} />{/if}
-            {:else if store.view.name === "live"}
-              {#if LiveView}<LiveView />{/if}
-            {:else}
-              {#if SettingsView}<SettingsView />{/if}
-            {/if}
+        <!-- Built once and kept behind the other pages: coming back from a clip, the list is where
+             it was left, with every tile in place. -->
+        {#if list.name === "library"}
+          <div class="page" class:away>
+            <Library filter={list.filter} game={list.game} tag={list.tag ?? null} {away} />
           </div>
+        {/if}
+        {#key page}
+          {#if away}
+            <div class="page" class:railed={store.view.name === "settings"}>
+              {#if store.view.name === "editor"}
+                {#if EditorView}<EditorView id={store.view.id} />{/if}
+              {:else if store.view.name === "live"}
+                {#if LiveView}<LiveView />{/if}
+              {:else}
+                {#if SettingsView}<SettingsView />{/if}
+              {/if}
+            </div>
+          {/if}
         {/key}
       </main>
     {/if}
@@ -169,6 +203,7 @@
     padding: var(--edge);
   }
   main {
+    position: relative;
     flex: 1;
     min-width: 0;
     min-height: 0;
@@ -180,6 +215,22 @@
     min-height: 0;
     display: flex;
     animation: page 200ms var(--travel);
+  }
+  /* These two move frame by frame while the rail comes, goes or folds. Only the settings, whose
+     rail is their own, go by them; elsewhere they stop here, so nothing on the page is styled
+     anew each time. */
+  .page:not(.railed) {
+    --side: 220px;
+    --beside: 1;
+  }
+  /* Not drawn, not reached by the pointer or the keyboard, and its scroll position kept. */
+  .page.away {
+    position: absolute;
+    inset: 0;
+    /* The first for every system, the second spares the work where the webview knows it. */
+    visibility: hidden;
+    content-visibility: hidden;
+    animation: none;
   }
   @keyframes page {
     from {

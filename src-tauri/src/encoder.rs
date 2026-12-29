@@ -17,7 +17,7 @@ use crate::{ffmpeg, platform};
 /// everywhere; HEVC is for recordings, at about half the size for the same picture.
 ///
 /// AV1 is not offered: the buffer is cut into MPEG-TS segments, and FFmpeg 6 (the oldest
-/// Replix accepts on Linux and macOS) cannot put AV1 into MPEG-TS.
+/// Moki accepts on Linux and macOS) cannot put AV1 into MPEG-TS.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Codec {

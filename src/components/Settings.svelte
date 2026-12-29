@@ -201,7 +201,7 @@
                     <div class="set-text">
                       <span>{t("Record")}</span>
                       {#if s.source === "game" && !pickingApp}
-                        <span class="meta">{t("Replix starts when a game is in front and stops when it closes. Nothing else is recorded.")}</span>
+                        <span class="meta">{t("Moki starts when a game is in front and stops when it closes. Nothing else is recorded.")}</span>
                       {/if}
                     </div>
                     <div class="pick">
@@ -414,7 +414,7 @@
               <div class="panel">
                 <h2 tabindex="-1">{t("Privacy")}</h2>
                 <p class="meta intro">
-                  {t("These programs never end up in a recording. Replix doesn't record them as a game or app, gives their sound no track, and on the whole screen it turns only their windows black, while the rest of the screen is recorded as usual.")}
+                  {t("These programs never end up in a recording. Moki doesn't record them as a game or app, gives their sound no track, and on the whole screen it turns only their windows black, while the rest of the screen is recorded as usual.")}
                 </p>
                 <Privacy />
               </div>
@@ -537,7 +537,7 @@
                   </div>
                   <div class="set-row">
                     <span class="set-icon"><Icon name="app" /></span>
-                    <div class="set-text"><span>{t("Keep running when closed")}</span><span class="meta">{t("Closing the window leaves Replix recording in the tray")}</span></div>
+                    <div class="set-text"><span>{t("Keep running when closed")}</span><span class="meta">{t("Closing the window leaves Moki recording in the tray")}</span></div>
                     <Switch checked={s.closeToTray} label={t("Keep running when closed")} onchange={(v) => update({ closeToTray: v })} />
                   </div>
                   <div class="set-row">

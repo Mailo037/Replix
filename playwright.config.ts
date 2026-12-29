@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
-// The page in a browser, with a stand-in for Replix's Rust side (tests/e2e/tauri.ts). It
+// The page in a browser, with a stand-in for Moki's Rust side (tests/e2e/tauri.ts). It
 // checks what the page does; recording and FFmpeg are tested in Rust.
 export default defineConfig({
   testDir: "tests/e2e",

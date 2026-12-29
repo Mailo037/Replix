@@ -1,4 +1,4 @@
-//! Replix's global hotkeys.
+//! Moki's global hotkeys.
 
 use std::str::FromStr;
 use std::sync::Arc;
@@ -76,7 +76,7 @@ fn act(app: &AppHandle, id: &str, command: Command) {
     }
 }
 
-/// While a new hotkey is being picked, Replix's own are let go: pressing the current one
+/// While a new hotkey is being picked, Moki's own are let go: pressing the current one
 /// should show up in the picker, not save a clip.
 #[tauri::command]
 pub fn pause_hotkeys(app: AppHandle, paused: bool) {
@@ -89,7 +89,7 @@ pub fn pause_hotkeys(app: AppHandle, paused: bool) {
     }
 }
 
-/// Whether the system would give Replix this key combination: "free", "taken" by another
+/// Whether the system would give Moki this key combination: "free", "taken" by another
 /// program, or "invalid". Tried by registering it for a moment.
 #[tauri::command]
 pub fn check_hotkey(app: AppHandle, keys: String) -> &'static str {

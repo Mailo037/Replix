@@ -293,7 +293,7 @@ const TURN: usize = RATE / 50 * CHANNELS * 4;
 /// Hands `len` bytes to each of `pipes` pipes, a little to each in turn. FFmpeg stops
 /// reading an input that is well ahead of the others. After a stutter of the PC (or while
 /// FFmpeg is still starting) a lot is due at once: written to one pipe in one go, FFmpeg
-/// would wait for the next pipe while Replix still waited on this one, for ever.
+/// would wait for the next pipe while Moki still waited on this one, for ever.
 fn in_turns(pipes: usize, len: usize, mut write: impl FnMut(usize, std::ops::Range<usize>) -> anyhow::Result<()>) -> anyhow::Result<()> {
     for from in (0..len).step_by(TURN) {
         for pipe in 0..pipes {
@@ -466,7 +466,7 @@ impl Router {
         let mut paths = Vec::with_capacity(total);
         for i in 0..total {
             let ring = Arc::new(Ring::default());
-            let pipe = PipeServer::create(&format!("replix-{}-{run}-{i}", std::process::id()))?;
+            let pipe = PipeServer::create(&format!("moki-{}-{run}-{i}", std::process::id()))?;
             paths.push(pipe.path.clone());
             pipes.push((pipe, ring.clone()));
             slots.push(Slot { ring, current: None, history: Vec::new() });
@@ -535,7 +535,7 @@ impl Router {
                 continue;
             }
             let root = platform::root_of(pid, &processes);
-            // Replix's own previews play through its WebView.
+            // Moki's own previews play through its WebView.
             if root == own {
                 continue;
             }

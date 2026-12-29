@@ -52,17 +52,17 @@ test("splits, removes a part and undoes it", async ({ page }) => {
   await openEditor(page);
   await playheadTo(page, 2);
   await page.keyboard.press("s");
-  await expect(page.locator(".length")).toContainText("2 of 2 parts");
+  await expect(page.locator(".length:visible")).toContainText("2 of 2 parts");
   // Changes made in quick succession become one step to undo; these are two.
   await page.waitForTimeout(500);
   await page.keyboard.press("Delete");
-  await expect(page.locator(".length")).toContainText("1 of 2 parts");
-  await expect(page.locator(".length")).toContainText("0:02.0 long");
+  await expect(page.locator(".length:visible")).toContainText("1 of 2 parts");
+  await expect(page.locator(".length:visible")).toContainText("0:02.0 long");
 
   await page.keyboard.press("Control+z");
-  await expect(page.locator(".length")).toContainText("2 of 2 parts");
+  await expect(page.locator(".length:visible")).toContainText("2 of 2 parts");
   await page.keyboard.press("Control+y");
-  await expect(page.locator(".length")).toContainText("1 of 2 parts");
+  await expect(page.locator(".length:visible")).toContainText("1 of 2 parts");
 });
 
 test("the last part stays", async ({ page }) => {
@@ -70,7 +70,7 @@ test("the last part stays", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Remove", exact: true })).toBeDisabled();
   await playheadTo(page, 1);
   await page.keyboard.press("Delete");
-  await expect(page.locator(".length")).toContainText("0:06.0 long");
+  await expect(page.locator(".length:visible")).toContainText("0:06.0 long");
 });
 
 test("marks a moment and names it", async ({ page }) => {
@@ -138,12 +138,12 @@ test("slows the part under the playhead and exports it slow", async ({ page }) =
   await speed.click();
   await expect(speed).toHaveAccessibleName("Speed of this part: ½×");
   // The part from 2 to 6 s now takes 8.
-  await expect(page.locator(".length")).toContainText("0:10.0 long");
+  await expect(page.locator(".length:visible")).toContainText("0:10.0 long");
   await speed.click();
   await expect(speed).toHaveAccessibleName("Speed of this part: ¼×");
-  await expect(page.locator(".length")).toContainText("0:18.0 long");
+  await expect(page.locator(".length:visible")).toContainText("0:18.0 long");
   await speed.click();
-  await expect(page.locator(".length")).toContainText("0:06.0 long");
+  await expect(page.locator(".length:visible")).toContainText("0:06.0 long");
   await speed.click();
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const [request] = await calls(page, "export_clip");
@@ -238,7 +238,7 @@ test("right-click on the timeline splits there and silences one track in a part"
   await expect(menu.getByRole("menuitem", { name: "Play from here" })).toBeFocused();
   await menu.getByRole("menuitem", { name: /Split here/ }).click();
   await expect(menu).toHaveCount(0);
-  await expect(page.locator(".length")).toContainText("2 of 2 parts");
+  await expect(page.locator(".length:visible")).toContainText("2 of 2 parts");
 
   // Discord, in the second part only.
   const discord = page.getByRole("group", { name: "Discord" }).locator(".audio-lane");

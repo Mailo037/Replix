@@ -50,8 +50,8 @@ mod imp {
 #[cfg(target_os = "macos")]
 mod imp {
     //! macOS: Finder's own Trash cannot be listed or restored from by other apps,
-    //! so Replix moves files into ~/.Trash itself and remembers where each went: Ctrl+Z brings
-    //! them back while Replix runs, and Finder shows them in the Trash as usual.
+    //! so Moki moves files into ~/.Trash itself and remembers where each went: Ctrl+Z brings
+    //! them back while Moki runs, and Finder shows them in the Trash as usual.
 
     use std::collections::HashMap;
     use std::sync::OnceLock;

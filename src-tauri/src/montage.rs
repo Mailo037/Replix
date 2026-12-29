@@ -266,7 +266,7 @@ mod tests {
         if ffmpeg::missing_for_test() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("replix-montage-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("moki-montage-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let trimmed = Draft {

@@ -30,7 +30,7 @@ const TARGETS = {
   macos: "aarch64-apple-darwin",
 };
 
-const tools = mkdtempSync(join(tmpdir(), "replix-check-"));
+const tools = mkdtempSync(join(tmpdir(), "moki-check-"));
 writeFileSync(
   join(tools, "cc.js"),
   `const fs = require("fs");

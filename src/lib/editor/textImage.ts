@@ -1,4 +1,4 @@
-// Draws words for the picture: white in Replix's display font with a dark outline, so they
+// Draws words for the picture: white in Moki's display font with a dark outline, so they
 // read on any game. The drawing is what the preview shows and what the export lays on top,
 // so both look the same and FFmpeg needs no font of its own.
 

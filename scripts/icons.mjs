@@ -1,4 +1,4 @@
-// Draws the Replix icon and writes every size. Run: node scripts/icons.mjs
+// Draws the Moki icon and writes every size. Run: node scripts/icons.mjs
 // The mark: a play symbol with two bars behind it, the moment that has just passed.
 // Silver on black with a fine light edge for depth.
 import { execFileSync } from "node:child_process";
@@ -65,7 +65,7 @@ const svg = (content) => `<svg xmlns="http://www.w3.org/2000/svg" width="1024" h
 `;
 
 const out = "src-tauri/icons";
-const temp = mkdtempSync(join(tmpdir(), "replix-icons-"));
+const temp = mkdtempSync(join(tmpdir(), "moki-icons-"));
 
 function convert(content, ...options) {
   const source = join(temp, "source.svg");
